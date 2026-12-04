@@ -2880,10 +2880,11 @@ class WraithNetModel(mesa.Model):
             for jammer in self.jammers.values()
         )
 
-    def build_observation(self, agent_id: str, broker: MessageBroker) -> Observation:
-        jet = self.jets[agent_id]  # KeyError if destroyed — Bridge must not call this
-        # Direct sensor readings only — remembered/relayed targets live in the
-        # agent's world_view (Phase 7), not here.
+    def target_infos(
+        self, jet: JetAgent, broker: MessageBroker, *, sensed_only: bool = True
+    ) -> list[TargetInfo]:
+        """Targets as ``jet`` would see them: in sensor range with line of
+        sight, or (``sensed_only=False``) every one, as ground truth."""
         known_targets = [
             TargetInfo(
                 target_id=t.target_id,
@@ -2895,7 +2896,8 @@ class WraithNetModel(mesa.Model):
                 min_overflight_altitude=self._min_overflight_altitude(jet, t.position),
             )
             for t in self.targets.values()
-            if math.dist(jet.pos, t.position) <= config.SENSOR_RADIUS
+            if not sensed_only
+            or math.dist(jet.pos, t.position) <= config.SENSOR_RADIUS
             and self.has_combat_los(
                 jet.pos,
                 jet.altitude,
@@ -2907,10 +2909,9 @@ class WraithNetModel(mesa.Model):
         for cv in self.corvettes.values():
             if cv.is_destroyed or not are_hostile(jet.faction, cv.faction):
                 continue
-            if math.dist(jet.pos, cv.position) > config.SENSOR_RADIUS:
-                continue
-            if not self.has_combat_los(
-                jet.pos, jet.altitude, cv.position, 0.0
+            if sensed_only and (
+                math.dist(jet.pos, cv.position) > config.SENSOR_RADIUS
+                or not self.has_combat_los(jet.pos, jet.altitude, cv.position, 0.0)
             ):
                 continue
             known_targets.append(
@@ -2930,13 +2931,14 @@ class WraithNetModel(mesa.Model):
         for tank in self.tanks.values():
             if tank.is_destroyed or not are_hostile(jet.faction, tank.faction):
                 continue
-            if math.dist(jet.pos, tank.position) > config.SENSOR_RADIUS:
-                continue
-            if not self.has_combat_los(
-                jet.pos,
-                jet.altitude,
-                tank.position,
-                TANK_FRAME_CATALOG[tank.frame_type].sight_height,
+            if sensed_only and (
+                math.dist(jet.pos, tank.position) > config.SENSOR_RADIUS
+                or not self.has_combat_los(
+                    jet.pos,
+                    jet.altitude,
+                    tank.position,
+                    TANK_FRAME_CATALOG[tank.frame_type].sight_height,
+                )
             ):
                 continue
             known_targets.append(
@@ -2952,6 +2954,13 @@ class WraithNetModel(mesa.Model):
                     ),
                 )
             )
+        return known_targets
+
+    def build_observation(self, agent_id: str, broker: MessageBroker) -> Observation:
+        jet = self.jets[agent_id]  # KeyError if destroyed — Bridge must not call this
+        # Direct sensor readings only — remembered/relayed targets live in the
+        # agent's world_view (Phase 7), not here.
+        known_targets = self.target_infos(jet, broker)
         observed_gun_threats = self._observed_aaa_threats_for(jet)
         inbound = self._inbound_threats_for(jet)
         base_id = jet.active_base_id

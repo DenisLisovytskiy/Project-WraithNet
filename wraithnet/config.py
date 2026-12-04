@@ -879,6 +879,15 @@ SCARCE_WEAPON_ROLES: dict[str, tuple[str, ...]] = {
 }
 SCARCE_WEAPON_OFF_ROLE_FACTOR: float = 0.5
 
+# Phase 45 risk-aware score, used once any threat is known (bid_utility.score_bid).
+BID_W_CAPABILITY: float = 0.35
+BID_W_REACH: float = 0.25
+BID_W_SURVIVAL: float = 0.25
+BID_W_RECOVERY: float = 0.15
+
+# Phase 61 yardstick only: price every bid with the pre-Phase-45 scalar formula.
+BID_UTILITY_LEGACY: bool = False
+
 
 
 # --- Sensor radius (populated in Observation starting Phase 6; filtering starts Phase 7) ---

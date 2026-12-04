@@ -173,9 +173,14 @@ def score_bid(
     reach: float,
     risk: BidRiskBreakdown,
     recovery: float,
-    weights: tuple[float, float, float, float] = (0.35, 0.25, 0.25, 0.15),
+    weights: tuple[float, float, float, float] | None = None,
 ) -> BidUtilityBreakdown:
-    w_cap, w_reach, w_surv, w_rec = weights
+    w_cap, w_reach, w_surv, w_rec = weights or (
+        config.BID_W_CAPABILITY,
+        config.BID_W_REACH,
+        config.BID_W_SURVIVAL,
+        config.BID_W_RECOVERY,
+    )
     survival = clamp01(1.0 - risk.combined)
     total = clamp01(
         w_cap * clamp01(capability)
@@ -376,7 +381,7 @@ def build_bid_proposals(
         payload_score = min(1.0, int(count) / ask)
         distance = math.dist(position, target_position)
         distance_score = distance / diagonal
-        if zero_threat:
+        if zero_threat or config.BID_UTILITY_LEGACY:
             total = legacy_compatible_utility(
                 suitability=suitability,
                 payload_score=payload_score,
