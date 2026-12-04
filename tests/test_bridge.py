@@ -443,14 +443,15 @@ async def test_negotiation_completes_inside_the_default_yield_budget(monkeypatch
 async def test_contractor_shot_down_mid_contract_is_replaced_through_tick():
     """The bridge's own tick must tell the manager its contractor died.
 
-    A zero-payload coordinator manages the bunker and awards the closer
-    striker. The striker is shot down before it releases. Within two ticks the
-    reserve jet must hold the contract. Without the loss notification in
-    ``_tick`` the claim would sit until the claim TTL expires, far later.
+    A far-off coordinator manages the bunker and awards the closer striker.
+    The striker is shot down before it releases. Within two ticks the reserve
+    jet must hold the contract. Without the loss notification in ``_tick`` the
+    claim would sit until the claim TTL expires, far later. (A zero-payload
+    coordinator would go home winchester instead, Phase 59.)
     """
     scenario = scenario_from_data(new_scenario_data(
         jets=[
-            JetSpec(agent_id="A_Coordinator", position=(40.0, 40.0), payload={"JDAM": 0, "AIM9X": 0}),
+            JetSpec(agent_id="A_Coordinator", position=(30.0, 40.0), payload={"JDAM": 1, "AIM9X": 0}),
             JetSpec(agent_id="B_Striker", position=(45.0, 40.0), payload={"JDAM": 1, "AIM9X": 0}),
             JetSpec(agent_id="C_Reserve", position=(35.0, 40.0), payload={"JDAM": 1, "AIM9X": 0}),
         ],

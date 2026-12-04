@@ -43,6 +43,10 @@ class MessageBroker:
     def is_registered(self, agent_id: str) -> bool:
         return agent_id in self._mailboxes
 
+    def agent_count(self) -> int:
+        """Jets ever registered on the net; grows only when a jet joins."""
+        return len(self._mailboxes)
+
     async def send(self, message: Message) -> None:
         """Route a message. Broadcasts go to every registered agent except the
         sender. Direct messages go only to the named receiver. A direct message

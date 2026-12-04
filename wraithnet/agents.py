@@ -184,9 +184,14 @@ class JetAgentRuntime:
         self._tick_clock: Callable[[], int] | None = None
 
         self.role: str = "IDLE"
+        self.rtb_reason: str | None = None
         self.latest_observation: Observation | None = None
         # target_id -> (info, last_updated_tick); Phase 7 fog-of-war memory
         self.world_view: dict[str, tuple[TargetInfo, int]] = {}
+        # Last info for every target ever seen; never expires (see _hunt_positions).
+        self._identified: dict[str, TargetInfo] = {}
+        # Briefed hunt waypoints this jet has flown over (decide_intent).
+        self._overflown: set[tuple[float, float]] = set()
 
         # Manager-side state
         self.open_contract_id: str | None = None
@@ -200,6 +205,13 @@ class JetAgentRuntime:
         self.committed_weapon_type: str | None = None
         # Tick we entered CONTRACTOR_PENDING; cleared on ACCEPT/REJECT/TTL (Phase 9).
         self.pending_bid_since_tick: int | None = None
+        # (target_id, tick, closest distance, committed-weapon stock) at last progress.
+        self._progress: tuple[str, int, float, int] | None = None
+        # Targets this jet gave up on for lack of progress; it stops bidding on them.
+        self._undeliverable: set[str] = set()
+        # Stock of the committed weapon at commit; committed_payload counts
+        # strike intents, this tells whether any actually left the rail.
+        self._commit_stock: int = 0
         # Phase 45: shared RISK_UPDATE context keyed by contract_id so concurrent
         # managers cannot clobber each other's award/bid pricing context.
         self._risk_context_hash: str = ""
@@ -211,6 +223,39 @@ class JetAgentRuntime:
         # Survives past managed_target_id cleanup — who we ACCEPTed for each target
         # (never includes self). Used by notify_contractor_lost (Phase 8).
         self.managed_contracts: dict[str, set[str]] = {}
+        # target_id -> (retry_tick, period, knowledge key at back-off time).
+        self._cfp_backoff: dict[str, tuple[int, int, tuple]] = {}
+
+    def _knowledge_key(self, target_id: str) -> tuple:
+        """What could make a failed auction for target_id succeed next time."""
+        obs = self.latest_observation
+        entry = self.world_view.get(target_id)
+        return (
+            entry[0].hp_remaining if entry is not None else None,
+            tuple(sorted(obs.payload.items())) if obs is not None else (),
+            self.broker.agent_count(),
+        )
+
+    def _back_off(self, target_id: str) -> None:
+        key = self._knowledge_key(target_id)
+        previous = self._cfp_backoff.get(target_id)
+        period = config.CFP_RETRY_BACKOFF_TICKS
+        if previous is not None and previous[2] == key:
+            period = min(previous[1] * 2, config.CFP_RETRY_BACKOFF_MAX_TICKS)
+        self._cfp_backoff[target_id] = (
+            self._current_logical_tick() + period,
+            period,
+            key,
+        )
+
+    def _backing_off(self, target_id: str) -> bool:
+        entry = self._cfp_backoff.get(target_id)
+        if entry is None:
+            return False
+        if entry[2] != self._knowledge_key(target_id):
+            del self._cfp_backoff[target_id]
+            return False
+        return self._current_logical_tick() < entry[0]
 
     def _record_negotiation(self, event: dict) -> None:
         """Append a negotiation audit event to runtime + model (Part H)."""
@@ -442,7 +487,7 @@ class JetAgentRuntime:
                 ),
                 None,
             )
-            if target is not None:
+            if target is not None and target.target_id not in self._undeliverable:
                 proposals = compute_bid_proposals(
                     obs,
                     target,
@@ -613,43 +658,64 @@ class JetAgentRuntime:
         else:
             remaining = int(math.ceil((need_milli - covered_milli) / 1000.0))
 
-        self._record_negotiation(
-            {
-                "event": "award",
-                "tick": self.latest_observation.tick,
-                "context_hash": context_hash,
-                "contract_id": self.open_contract_id,
-                "target_id": self.managed_target_id,
-                "accepted": [
-                    {
-                        "bidder_id": p.bidder_id,
-                        "weapon_type": p.weapon_type,
-                        "payload_offered": p.payload_offered,
-                        "expected_damage_milli": proposal_damage_milli(p),
-                        "utility": float(p.utility.total),
-                        "risk": float(p.risk.combined),
-                        "flares_remaining": int(p.bidder_state.flares_remaining),
-                        "flare_capacity": int(p.bidder_state.flare_capacity),
-                        "flare_readiness": flare_readiness(
-                            flares_remaining=int(p.bidder_state.flares_remaining),
-                            flare_capacity=int(p.bidder_state.flare_capacity),
-                            flare_cooldown_remaining=int(
-                                p.bidder_state.flare_cooldown_remaining
+        if not self._collected_bids:
+            # Another round this tick would hear the same silence.
+            self.broker.close_contract(self.managed_target_id)
+            self._record_negotiation(
+                {
+                    "event": "no_bids",
+                    "tick": self.latest_observation.tick,
+                    "context_hash": context_hash,
+                    "contract_id": self.open_contract_id,
+                    "target_id": self.managed_target_id,
+                    "remaining_hp": remaining,
+                }
+            )
+            self._back_off(self.managed_target_id)
+            self.open_contract_id = None
+            self.managed_target_id = None
+            if self.role == "MANAGER":
+                self.role = "IDLE"
+            return
+
+        if award.accepted:
+            self._record_negotiation(
+                {
+                    "event": "award",
+                    "tick": self.latest_observation.tick,
+                    "context_hash": context_hash,
+                    "contract_id": self.open_contract_id,
+                    "target_id": self.managed_target_id,
+                    "accepted": [
+                        {
+                            "bidder_id": p.bidder_id,
+                            "weapon_type": p.weapon_type,
+                            "payload_offered": p.payload_offered,
+                            "expected_damage_milli": proposal_damage_milli(p),
+                            "utility": float(p.utility.total),
+                            "risk": float(p.risk.combined),
+                            "flares_remaining": int(p.bidder_state.flares_remaining),
+                            "flare_capacity": int(p.bidder_state.flare_capacity),
+                            "flare_readiness": flare_readiness(
+                                flares_remaining=int(p.bidder_state.flares_remaining),
+                                flare_capacity=int(p.bidder_state.flare_capacity),
+                                flare_cooldown_remaining=int(
+                                    p.bidder_state.flare_cooldown_remaining
+                                ),
+                                ticks_to_first_ir_encounter=None,
+                                frame_flare_cooldown_ticks=2,
                             ),
-                            ticks_to_first_ir_encounter=None,
-                            frame_flare_cooldown_ticks=2,
-                        ),
-                    }
-                    for p in award.accepted
-                ],
-                "reject_reasons": dict(award.reject_reasons),
-                "low_confidence_coverage": bool(award.low_confidence_coverage),
-                "overkill_milli": int(award.overkill_milli),
-                "covered_milli": int(covered_milli),
-                "raw_need_milli": int(need_milli),
-                "award_score": float(award.award_score),
-            }
-        )
+                        }
+                        for p in award.accepted
+                    ],
+                    "reject_reasons": dict(award.reject_reasons),
+                    "low_confidence_coverage": bool(award.low_confidence_coverage),
+                    "overkill_milli": int(award.overkill_milli),
+                    "covered_milli": int(covered_milli),
+                    "raw_need_milli": int(need_milli),
+                    "award_score": float(award.award_score),
+                }
+            )
         for bidder_id, reason in sorted(award.reject_reasons.items()):
             self._record_negotiation(
                 {
@@ -717,6 +783,7 @@ class JetAgentRuntime:
                     "remaining_hp": remaining,
                 }
             )
+            self._back_off(self.managed_target_id)
         self.open_contract_id = None
         self.managed_target_id = None
         if self.role == "MANAGER":
@@ -727,6 +794,8 @@ class JetAgentRuntime:
         if self.role != "IDLE" or obs is None or obs.total_payload_remaining <= 0:
             return
         if cfp.hp_remaining is None or cfp.hp_remaining <= 0:
+            return
+        if cfp.target_id in self._undeliverable:
             return
         target = next(
             (t for t in self.effective_known_targets() if t.target_id == cfp.target_id),
@@ -807,6 +876,8 @@ class JetAgentRuntime:
         self.committed_payload = payload_offered
         self.committed_weapon_type = weapon_type
         self.pending_bid_since_tick = None
+        obs = self.latest_observation
+        self._commit_stock = obs.payload.get(weapon_type or "", 0) if obs is not None else 0
 
     def check_pending_bid_timeout(self) -> None:
         """Self-heal a CONTRACTOR_PENDING bid that's been waiting too long for a
@@ -821,6 +892,53 @@ class JetAgentRuntime:
         ):
             self.role = "IDLE"
             self.pending_bid_since_tick = None
+
+    def check_contract_progress(self) -> None:
+        """Drop a commitment that is going nowhere (Phase 59 watchdog).
+
+        Progress is a new closest approach to the target or a weapon of the
+        committed type actually leaving the rail; ``committed_payload`` is not
+        evidence, since it counts down even when the world refuses a release.
+        """
+        obs = self.latest_observation
+        self._remember_identified()
+        target = self._identified.get(self.committed_target_id or "")
+        if self.role != "CONTRACTOR" or obs is None or target is None:
+            self._progress = None
+            return
+        distance = math.dist(obs.current_position, target.position)
+        stock = obs.payload.get(self.committed_weapon_type or "", 0)
+        last = self._progress
+        if (
+            last is None
+            or last[0] != self.committed_target_id
+            or distance < last[2]
+            or stock < last[3]
+        ):
+            self._progress = (self.committed_target_id, obs.tick, distance, stock)
+            return
+        if obs.tick - last[1] < config.CONTRACT_PROGRESS_TTL_TICKS:
+            return
+        target_id = self.committed_target_id
+        # ponytail: closes the whole claim; Phase 62 REPORT ABORTED tells the manager instead.
+        self.broker.close_contract(target_id)
+        self._record_negotiation(
+            {
+                "event": "contract_abandoned",
+                "tick": obs.tick,
+                "target_id": target_id,
+                "contractor_id": self.agent_id,
+                "weapon_type": self.committed_weapon_type,
+                "reason": "NO_PROGRESS",
+            }
+        )
+        self.role = "IDLE"
+        self.committed_target_id = None
+        self.committed_weapon_type = None
+        self.committed_payload = 0
+        self._progress = None
+        # ponytail: permanent per jet; forget it on a payload change if one ever matters.
+        self._undeliverable.add(target_id)
 
     async def notify_contractor_lost(self, contractor_id: str, target_id: str) -> None:
         """Called by the Bridge when a jet this agent accepted as a contractor
@@ -852,7 +970,7 @@ class JetAgentRuntime:
         self._cfp_round = 0
         await self._broadcast_cfp_and_collect(target.hp_remaining)
 
-    def begin_rtb(self) -> None:
+    def begin_rtb(self, reason: str = "BINGO") -> None:
         """Called once, the tick bingo fuel is first crossed. Idempotent — a
         second call is a no-op so the Bridge cannot double-abort a claim."""
         if self.role == "RTB":
@@ -860,8 +978,75 @@ class JetAgentRuntime:
         if self.role == "MANAGER" or self.managed_target_id is not None:
             self._abort_open_management()
         self.role = "RTB"
+        self.rtb_reason = reason
         self.committed_target_id = None
         self.committed_weapon_type = None
+
+    def _can_deliver(self, obs: Observation, target: TargetInfo) -> bool:
+        return (
+            target.target_id not in self._undeliverable
+            and compute_bid(obs, target) is not None
+        )
+
+    def _can_damage_a_known_target(self, obs: Observation) -> bool:
+        return any(
+            t.hp_remaining > 0 and self._can_deliver(obs, t)
+            for t in self.effective_known_targets()
+        )
+
+    def _hunt_positions(self, obs: Observation) -> list[tuple[float, float]]:
+        """Briefed subjects worth flying to. Unidentified ones first (they may
+        be ones we can hit; known ones are auctioned wherever we are), else
+        identified ones within reach of our weapons."""
+        return self._hunt(obs)[0]
+
+    def _remember_identified(self) -> None:
+        # Identification outlives world_view's TTL: a target's type does not
+        # change, and forgetting it makes the hunt flip between two waypoints.
+        for target_id, (info, _tick) in self.world_view.items():
+            self._identified[target_id] = info
+
+    def _hunt(self, obs: Observation) -> tuple[list[tuple[float, float]], bool]:
+        """(_hunt_positions, whether they are still unidentified)."""
+        self._remember_identified()
+        live = [t for t in self._identified.values() if t.hp_remaining > 0]
+        unidentified, reachable = [], []
+        for xy in obs.briefed_seek_positions:
+            known = [t for t in live if math.dist(xy, t.position) <= 1.0]
+            if not known:
+                unidentified.append(xy)
+            elif any(self._can_deliver(obs, t) for t in known):
+                reachable.append(xy)
+        return (unidentified, True) if unidentified else (reachable, False)
+
+    def winchester(self) -> bool:
+        """Uncommitted, and nothing aboard can hurt any target known alive."""
+        obs = self.latest_observation
+        if obs is None or self.role != "IDLE" or self.committed_target_id is not None:
+            return False
+        if obs.total_payload_remaining <= 0:
+            return True
+        if self._hunt_positions(obs) or self._can_damage_a_known_target(obs):
+            return False
+        # Every briefed subject is identified and out of reach, or (no brief)
+        # every target we know of is.
+        return bool(obs.briefed_seek_positions) or any(
+            t.hp_remaining > 0 for t in self.effective_known_targets()
+        )
+
+    def cancel_winchester(self) -> bool:
+        """A winchester RTB turns back when a target it can damage shows up."""
+        obs = self.latest_observation
+        if (
+            obs is None
+            or self.role != "RTB"
+            or self.rtb_reason != "WINCHESTER"
+            or not self._can_damage_a_known_target(obs)
+        ):
+            return False
+        self.role = "IDLE"
+        self.rtb_reason = None
+        return True
 
     def bingo_fuel_reached(self) -> bool:
         obs = self.latest_observation
@@ -959,6 +1144,13 @@ class JetAgentRuntime:
         cruise_alt = self._cruise_altitude(obs)
         if self.role == "RTB":
             bearing = bearing_to(obs.current_position, obs.home_base)
+            frame = config.JET_FRAME_CATALOG[obs.frame_type]
+            turn_r = frame.max_speed / math.radians(frame.turn_rate_deg_per_tick)
+            error = math.radians((bearing - obs.current_heading + 180.0) % 360.0 - 180.0)
+            if math.dist(obs.current_position, obs.home_base) < 2.0 * turn_r * abs(math.sin(error)):
+                # Base inside the turning circle: a max-rate turn would orbit it
+                # forever, so open the range on the current heading first.
+                bearing = obs.current_heading
             # Phase 53: level pitch; altitude eases via Phase 51 recovery override
             # on short final (world forces pitch→0 / RECOVERY_ALTITUDE).
             intent = ActionIntent(
@@ -975,7 +1167,7 @@ class JetAgentRuntime:
             # Mission brief: transit toward incomplete DESTROY subjects until
             # sensors acquire them, then orbit on station. Hold only when no
             # brief remains.
-            waypoints = list(obs.briefed_seek_positions)
+            waypoints, unidentified = self._hunt(obs)
             if waypoints:
                 nearest = min(
                     waypoints, key=lambda p: math.dist(obs.current_position, p)
@@ -985,7 +1177,25 @@ class JetAgentRuntime:
                     frame.turn_rate_deg_per_tick
                 )
                 distance = math.dist(obs.current_position, nearest)
-                if distance <= 1.5 * orbit_r:
+                if distance <= orbit_r / config.LOITER_RADIUS_TURN_RADII:
+                    self._overflown.add(nearest)
+                # Terrain can hide a target from the orbit: overfly first, and
+                # again whenever a contact is needed to open an auction on it.
+                in_contact = any(
+                    math.dist(nearest, info.position) <= 1.0
+                    for info, _tick in self.world_view.values()
+                )
+                needs_contact = any(
+                    t.hp_remaining > 0
+                    and math.dist(nearest, t.position) <= 1.0
+                    and self._can_deliver(obs, t)
+                    and not self.broker.is_claimed(t.target_id)
+                    and not self._backing_off(t.target_id)
+                    for t in self._identified.values()
+                )
+                if distance <= 1.5 * orbit_r and (
+                    in_contact or (nearest in self._overflown and not needs_contact)
+                ):
                     # On station: fly a wide orbit tangent to the circle,
                     # biased inward/outward by the radial error.
                     err = max(-1.0, min(1.0, (distance - orbit_r) / orbit_r))
@@ -1018,13 +1228,16 @@ class JetAgentRuntime:
                 desired_altitude=cruise_alt,
             )
             return self._with_defense(intent, obs)
+        # The contact can expire from world_view on the way in; keep flying to
+        # where it was (the strike itself still needs a direct sensor contact).
+        self._remember_identified()
         target = next(
             (
                 t
                 for t in self.effective_known_targets()
                 if t.target_id == self.committed_target_id
             ),
-            None,
+            self._identified.get(self.committed_target_id),
         )
         if (
             target is None
@@ -1036,6 +1249,19 @@ class JetAgentRuntime:
                 target.min_overflight_altitude,
             )
         ):
+            if (
+                target is not None
+                and target.hp_remaining > 0
+                and self.committed_weapon_type is not None
+                and (
+                    self.committed_payload > 0
+                    or obs.payload.get(self.committed_weapon_type, 0) >= self._commit_stock
+                )
+            ):
+                # The overflight floor rose above the release ceiling mid-run,
+                # or every strike was refused by the world.
+                self._undeliverable.add(target.target_id)
+                self.broker.close_contract(target.target_id)
             self.committed_target_id = None
             self.committed_weapon_type = None
             self.role = "IDLE"
@@ -1191,6 +1417,10 @@ class JetAgentRuntime:
             # Live claim check: Observation.claimed is a tick-start snapshot and
             # can be stale when multiple IDLE agents scan concurrently.
             if target.claimed or self.broker.is_claimed(target.target_id):
+                continue
+            if target.target_id in self._undeliverable or self._backing_off(
+                target.target_id
+            ):
                 continue
             if (
                 obs.total_payload_remaining > 0

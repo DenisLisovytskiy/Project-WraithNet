@@ -33,24 +33,6 @@ DEFAULT_SCENARIO = REPO_ROOT / "scenarios" / "default.json"
 GOLDEN_SUMMARY = Path(__file__).resolve().parent / "golden" / "default_summary.json"
 MAX_TICKS = 1000
 
-# Seeds that hit the 1000-tick cap on main after Phase 57 (baseline sweep,
-# seeds 0-7). Phase 59 owns these; strict xfail turns each one into a failure
-# the moment it starts to terminate, so the list must then be updated.
-STALLED = {
-    ("STANDARD", 0),
-    ("STANDARD", 2),
-    ("STANDARD", 6),
-    ("CONTESTED", 0),
-    ("NIGHTMARE", 5),
-}
-# Missions where a claim outlives the jet that manages it (the manager was
-# shot down or landed and nobody closed its claim). Phase 59.
-DEAD_MANAGER_CLAIMS = {
-    ("STANDARD", 1),
-    ("STANDARD", 4),
-    ("CONTESTED", 0),
-    ("NIGHTMARE", 5),
-}
 DEAD_MANAGER = "names dead manager"
 MISSIONS = [
     *[("TRAINING", seed) for seed in range(8)],
@@ -185,14 +167,8 @@ def _mission_id(mission) -> str:
     return f"{mission[0]}-{mission[1]}"
 
 
-def _known_bad(known: set, reason: str) -> list:
-    """MISSIONS, with the known-bad ones as strict xfails owned by Phase 59."""
-    mark = pytest.mark.xfail(strict=True, reason=f"{reason}; Phase 59")
-    return [pytest.param(m, marks=mark) if m in known else m for m in MISSIONS]
-
-
 @pytest.mark.slow
-@pytest.mark.parametrize("mission", _known_bad(STALLED, "stalls at the tick cap"), ids=_mission_id)
+@pytest.mark.parametrize("mission", MISSIONS, ids=_mission_id)
 def test_generated_mission_ends_with_an_explicit_outcome(mission):
     outcome, _, summary, _ = _generated_run(*mission)
     assert outcome in ("SOLVED", "ABORTED", "WIPED"), (outcome, summary["ticks_elapsed"])
@@ -206,9 +182,7 @@ def test_generated_mission_keeps_every_tick_invariant(mission):
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize(
-    "mission", _known_bad(DEAD_MANAGER_CLAIMS, "claim outlives its manager"), ids=_mission_id
-)
+@pytest.mark.parametrize("mission", MISSIONS, ids=_mission_id)
 def test_every_open_claim_names_a_live_manager(mission):
     """A claim whose manager has left play blocks the target until the TTL."""
     _, violations, _, _ = _generated_run(*mission)
@@ -255,14 +229,20 @@ NOT_REACHED_BY_FIXTURES = {
     "agm84_launches": "unit: test_corvettes.py",
     "carrier_recoveries": "unit: test_carriers.py",
     "ciws_intercepts": "unit: test_corvettes.py",
-    "corvette_losses": "unit: test_corvettes.py",
     "deck_gun_hits": "no test",
+    "flares_remaining": "unit: test_countermeasures.py; no fixture jet is airborne at the end",
     "jets_crashed": "no test",
+    "jets_still_flying": "unit: test_metrics.py; no fixture mission hits the tick cap",
     "missile_fuel_expired": "no test",
     "missile_intercepted": "no test",
     "missile_misses": "no test",
     "notch_completions": "unit: test_countermeasures.py",
     "notch_lock_breaks": "unit: test_countermeasures.py",
+    "tank_hits": "unit: test_tanks.py; fixture missions end before the ground forces meet",
+    "tank_kills_enemy": "unit: test_tanks.py; fixture missions end before the ground forces meet",
+    "tank_kills_friendly": "unit: test_tanks.py; fixture missions end before the ground forces meet",
+    "tank_losses_friendly": "unit: test_tanks.py; fixture missions end before the ground forces meet",
+    "tank_rounds": "unit: test_tanks.py; fixture missions end before the ground forces meet",
 }
 
 

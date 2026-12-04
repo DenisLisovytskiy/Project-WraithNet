@@ -870,6 +870,15 @@ UTILITY_W2: float = 0.5       # distance_score weight
 
 UTILITY_W_WEAPON: float = 10.0  # dominates W1+W2's <=1.5 combined range; see docs/03_..., finding I2/I3
 
+# Weapons held back for the targets little else can damage: spent on any other
+# type their suitability is scaled by the factor. Below 1 so another capable
+# weapon or bidder wins; above 0 so they still bid when nobody else can.
+SCARCE_WEAPON_ROLES: dict[str, tuple[str, ...]] = {
+    "AGM65": ("MOBILE_RADAR",),
+    "AGM88": ("MOBILE_RADAR",),
+}
+SCARCE_WEAPON_OFF_ROLE_FACTOR: float = 0.5
+
 
 
 # --- Sensor radius (populated in Observation starting Phase 6; filtering starts Phase 7) ---
@@ -920,6 +929,16 @@ MAX_TICK_NEGOTIATION_YIELDS: int = 256
 # cleared mid-approach, forcing IDLE agents to reopen CFPs every few ticks.
 
 CONTRACT_CLAIM_TTL_TICKS: int = 50
+
+# A manager whose auction ended with an uncovered shortfall waits this long
+# before reopening that target, doubling per repeat up to the cap. A change in
+# the target's HP, the manager's payload, or the set of jets on the net resets it.
+CFP_RETRY_BACKOFF_TICKS: int = 8
+CFP_RETRY_BACKOFF_MAX_TICKS: int = 128
+
+# A contractor that has neither got closer to its target nor released a weapon
+# for this long drops the commitment. Two full turns of the slowest airframe.
+CONTRACT_PROGRESS_TTL_TICKS: int = 60
 
 
 def max_grid_distance(grid_width: float, grid_height: float) -> float:

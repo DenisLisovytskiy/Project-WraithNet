@@ -379,7 +379,7 @@ def test_decide_intent_rtb_always_moves_home():
     broker = MessageBroker()
     jet = JetAgentRuntime("Gunner", broker)
     home = (2.0, 2.0)
-    position = (10.0, 10.0)
+    position = (40.0, 40.0)
     target = _bunker()
     jet.set_observation(
         _gunner_obs(position, 0.0, {"JDAM": 1, "AIM9X": 0}, [target])
@@ -396,6 +396,19 @@ def test_decide_intent_rtb_always_moves_home():
     assert intent.desired_heading == pytest.approx(
         math.degrees(math.atan2(home[0] - position[0], home[1] - position[1])) % 360.0
     )
+
+
+def test_rtb_with_base_inside_turning_circle_opens_range_first():
+    """A base behind the jet and closer than the turn diameter would be orbited
+    forever by a max-rate turn; the jet holds heading until it can turn in."""
+    jet = JetAgentRuntime("Gunner", MessageBroker())
+    jet.set_observation(_gunner_obs((10.0, 10.0), 0.0, {"JDAM": 1}, []).model_copy(
+        update={"home_base": (2.0, 2.0)}
+    ))
+    jet.begin_rtb()
+    intent = jet.decide_intent()
+    assert intent.target_position == (2.0, 2.0)
+    assert intent.desired_heading == pytest.approx(0.0)
 
 
 def test_decide_intent_idle_seeks_briefed_destroy_waypoint():

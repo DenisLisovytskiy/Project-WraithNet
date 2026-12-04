@@ -361,6 +361,8 @@ def build_bid_proposals(
             )
         if suitability <= 0.0:
             continue
+        if target_type not in config.SCARCE_WEAPON_ROLES.get(weapon_type, (target_type,)):
+            suitability *= config.SCARCE_WEAPON_OFF_ROLE_FACTOR
         # Unguided weapons must descend to release, so they bid at that altitude.
         flight_altitude = (
             altitude

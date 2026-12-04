@@ -95,16 +95,25 @@ class WraithNetBridge:
         # 1c. Self-heal any CONTRACTOR_PENDING bid that's timed out (Phase 9)
         for agent in self._agents_in_id_order():
             agent.check_pending_bid_timeout()
+            agent.check_contract_progress()
 
         # 1d. Bingo-fuel check — before negotiation so a jet that just decided
         # to RTB this tick doesn't also try to bid/manage this same tick.
         began_rtb_this_tick: set[str] = set()
         for agent_id in sorted(self.agents):
             agent = self.agents[agent_id]
+            jet = self.model.jets[agent_id]
             if agent.bingo_fuel_reached():
                 agent.begin_rtb()
-                self.model.jets[agent_id].is_rtb = True
+                jet.is_rtb = True
                 began_rtb_this_tick.add(agent_id)
+            elif agent.winchester():
+                agent.begin_rtb("WINCHESTER")
+                jet.is_rtb = True
+                began_rtb_this_tick.add(agent_id)
+            elif agent.cancel_winchester():
+                jet.is_rtb = False
+                jet.recovery_phase = None
 
         # 1e. End-of-mission RTB — once required DESTROY objectives are done,
         # every remaining friendly recovers before SUCCESS (RETURN objective).
@@ -115,7 +124,7 @@ class WraithNetBridge:
                 agent = self.agents[agent_id]
                 if agent.role == "RTB":
                     continue
-                agent.begin_rtb()
+                agent.begin_rtb("MISSION_COMPLETE")
                 if agent_id in self.model.jets:
                     self.model.jets[agent_id].is_rtb = True
                 began_rtb_this_tick.add(agent_id)
@@ -154,6 +163,10 @@ class WraithNetBridge:
         # 5. Contract cleanup
         for target_id, target in self.model.targets.items():
             if target.is_destroyed:
+                self.broker.close_contract(target_id)
+        # A claim whose manager left play would block its target until the TTL.
+        for target_id, claim in list(self.broker.open_contracts.items()):
+            if claim["manager_id"] not in self.agents:
                 self.broker.close_contract(target_id)
         self.broker.expire_stale_contracts(self.model.tick)
         for sink in self.sinks:
