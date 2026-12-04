@@ -118,6 +118,7 @@ from wraithnet.terrain import (
     TerrainGrid,
     has_line_of_sight,
     lookahead_required_altitude,
+    obstacle_rows,
     obstacle_height_at,
 )
 
@@ -421,6 +422,9 @@ class WraithNetModel(mesa.Model):
         self.jet_outcomes: dict[str, JetOutcome] = {}
         self._home_base: tuple[float, float] = self._scenario.home_base
         self.terrain: TerrainGrid = self._scenario.terrain
+        self._obstacle_rows = obstacle_rows(self.terrain)
+        # (frame_type, x, y) -> floor; terrain and altitude rules are fixed per run.
+        self._overflight_floors: dict[tuple[str, float, float], float] = {}
         self.jets_returned_to_base: set[str] = set()
         # Phase 37: combat seed + objectives + base registry (v2/v3 safe).
         self.combat_seed: int = int(getattr(self._scenario, "combat_seed", 0) or 0)
@@ -2611,26 +2615,37 @@ class WraithNetModel(mesa.Model):
             climb_per_tick=climb_rate(frame),
             clearance=self.altitude_rules.terrain_clearance,
             lag_ticks=lag,
+            obstacles=self._obstacle_rows,
         )
 
     def _min_overflight_altitude(
         self, jet: JetAgent, position: tuple[float, float]
     ) -> float:
         """Lowest altitude ``jet``'s airframe can hold, level, over ``position``."""
+        key = (jet.frame_type, float(position[0]), float(position[1]))
+        floor = self._overflight_floors.get(key)
+        if floor is not None:
+            return floor
+        # ponytail: moving tanks/ships add a key per tick; clearing all at a cap
+        # is cheaper than LRU bookkeeping, and static targets refill in a tick.
+        if len(self._overflight_floors) >= 20_000:
+            self._overflight_floors.clear()
         frame = config.JET_FRAME_CATALOG[jet.frame_type]
-        return max(
+        floor = self._overflight_floors[key] = max(
             frame.min_combat_altitude,
             lookahead_required_altitude(
                 self.terrain,
-                (float(position[0]), float(position[1])),
+                (key[1], key[2]),
                 reach_per_tick=frame.max_speed,
                 climb_per_tick=climb_rate(frame),
                 clearance=self.altitude_rules.terrain_clearance,
                 lag_ticks=math.ceil(
                     frame.pitch_limit_deg / frame.pitch_rate_deg_per_tick
                 ),
+                obstacles=self._obstacle_rows,
             ),
         )
+        return floor
 
     def _autopilot_pitch(self, jet: JetAgent, commanded: float | None) -> float | None:
         """Altitude changes are flown with the nose, never slid vertically.
