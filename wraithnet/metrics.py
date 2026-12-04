@@ -5,6 +5,7 @@ import subprocess
 from collections import Counter
 from pathlib import Path
 
+from wraithnet import config
 from wraithnet.generation_rng import GENERATOR_VERSION
 from wraithnet.scenario_feasibility import analyze_feasibility
 
@@ -181,6 +182,30 @@ def summarize(model) -> dict:
         "per_jet_total_payload_remaining": {
             aid: sum(p.values()) for aid, (_, p) in all_stats.items()
         },
+    }
+
+
+def weapons_ledger(model) -> dict:
+    """Jet rounds per target and weapon, with guided-round outcomes.
+
+    ``{target_id: {weapon: {"fired": n, "HIT": n, "MISS": n, ...}}}``; an
+    unguided release is its own hit. Plus the payload left on every jet,
+    including the ones already home or lost.
+    """
+    jets = set(model.jet_outcomes) | set(model.jets)
+    rounds: dict = {}
+    for s in model.strike_log:
+        if s["agent_id"] in jets:
+            row = rounds.setdefault(s["target_id"], {}).setdefault(s["weapon_type"], Counter())
+            row["fired"] += 1
+            if config.WEAPON_CATALOG[s["weapon_type"]].guidance == "NONE":
+                row["HIT"] += 1
+    for e in model.missile_events:
+        if e["event"] == "impact" and e["shooter_id"] in jets:
+            rounds.setdefault(e["target_id"], {}).setdefault(e["weapon_type"], Counter())[e["outcome"]] += 1
+    return {
+        "rounds": {t: {w: dict(c) for w, c in by_w.items()} for t, by_w in rounds.items()},
+        "payload_left": {aid: {w: n for w, n in p.items() if n} for aid, (_, p) in model.jet_travel_stats().items()},
     }
 
 

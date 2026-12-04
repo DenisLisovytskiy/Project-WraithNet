@@ -1464,6 +1464,7 @@ class WraithNetModel(mesa.Model):
         corvette = self.corvettes.get(target_id)
         carrier = self.carriers.get(target_id)
         target = self.targets.get(target_id)
+        tank = self.tanks.get(target_id)
         if corvette is not None and not corvette.is_destroyed:
             tgt_pos = corvette.position
             tgt_z = 0.0
@@ -1485,6 +1486,13 @@ class WraithNetModel(mesa.Model):
             tgt_class = target_class_for_target_type(target.target_type)
             tgt_sig = target.signature
             tgt_type = target.target_type
+        elif tank is not None and not tank.is_destroyed:
+            tgt_pos = tank.position
+            tgt_z = 0.0
+            tgt_faction = tank.faction
+            tgt_class = tank.target_class
+            tgt_sig = config.TARGET_SIGNATURE_DEFAULTS["GROUND_VEHICLE"]
+            tgt_type = "GROUND_VEHICLE"
         else:
             return LaunchAcknowledgement(
                 accepted=False, missile_id=None, reason="unknown_target"
@@ -2747,7 +2755,8 @@ class WraithNetModel(mesa.Model):
 
         target = self.targets.get(target_id)
         tank = self.tanks.get(target_id) if target is None else None
-        if target is None and tank is None:
+        corvette = self.corvettes.get(target_id)
+        if target is None and tank is None and corvette is None:
             return
 
         if target is not None:
@@ -2761,6 +2770,19 @@ class WraithNetModel(mesa.Model):
                 target.hp_remaining = max(0, target.hp_remaining - amount)
 
             strike_target_id = target.target_id
+        elif corvette is not None:
+            if corvette.is_destroyed:
+                return
+            target_faction = corvette.faction
+            target_type = "SURFACE_VESSEL"
+            target_class = corvette.target_class
+            tgt_pos = corvette.position
+            tgt_height = 0.0
+
+            def _apply_damage(amount: int) -> None:
+                self._apply_platform_damage(corvette.unit_id, amount, shooter_id=jet.agent_id)
+
+            strike_target_id = corvette.unit_id
         else:
             assert tank is not None
             if tank.is_destroyed:
@@ -2807,7 +2829,7 @@ class WraithNetModel(mesa.Model):
                 jet, target, weapon
             ):
                 return
-            if tank is not None:
+            if target is None:
                 bearing = math.degrees(
                     math.atan2(tgt_pos[1] - release_xy[1], tgt_pos[0] - release_xy[0])
                 )
@@ -2868,7 +2890,7 @@ class WraithNetModel(mesa.Model):
         ]
         # Phase 41: expose live corvettes as SURFACE_VESSEL CNP targets.
         for cv in self.corvettes.values():
-            if cv.is_destroyed:
+            if cv.is_destroyed or not are_hostile(jet.faction, cv.faction):
                 continue
             if math.dist(jet.pos, cv.position) > config.SENSOR_RADIUS:
                 continue
@@ -2891,7 +2913,7 @@ class WraithNetModel(mesa.Model):
             )
         # Phase 43: expose live tanks as GROUND_VEHICLE CNP/strike targets.
         for tank in self.tanks.values():
-            if tank.is_destroyed:
+            if tank.is_destroyed or not are_hostile(jet.faction, tank.faction):
                 continue
             if math.dist(jet.pos, tank.position) > config.SENSOR_RADIUS:
                 continue

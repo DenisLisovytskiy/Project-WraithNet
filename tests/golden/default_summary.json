@@ -55,7 +55,7 @@
   },
   "mission_aborted": false,
   "negotiation_decline_reasons": {},
-  "negotiation_event_count": 350,
+  "negotiation_event_count": 21,
   "notch_attempts": 0,
   "notch_completions": 0,
   "notch_lock_breaks": 0,
@@ -64,7 +64,7 @@
     "OBJ_RETURN_ALL": "COMPLETE"
   },
   "per_jet_distance_traveled": {
-    "Jet_1": 305.6989925394254,
+    "Jet_1": 177.72113894522988,
     "Jet_2": 351.8927001775346,
     "Jet_3": 323.2485489674525
   },
@@ -89,8 +89,8 @@
   "tank_losses_friendly": 0,
   "tank_rounds": 0,
   "targets_destroyed": 3,
-  "ticks_elapsed": 76,
-  "total_distance_traveled": 980.8402416844125,
+  "ticks_elapsed": 74,
+  "total_distance_traveled": 852.862388090217,
   "total_jammed_agent_ticks": 5,
   "total_missiles_fired": 7,
   "total_targets": 3
