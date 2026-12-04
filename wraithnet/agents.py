@@ -18,7 +18,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import math
-from typing import TYPE_CHECKING, Callable
+from typing import Callable
 
 from wraithnet import config
 from wraithnet.bid_schemas import AwardContext, BidProposal, ThreatContact
@@ -40,9 +40,6 @@ from wraithnet.weapons_release import (
     weapon_has_attitude_envelope,
 )
 from wraithnet.schemas import ActionIntent, InboundThreat, Message, Observation, TargetInfo
-
-if TYPE_CHECKING:
-    from wraithnet.world import WraithNetModel
 
 MAX_CFP_ROUNDS = 5  # defensive cap so a manager can't re-broadcast forever
 
@@ -177,11 +174,11 @@ class JetAgentRuntime:
         self._task: asyncio.Task | None = None
         # Phase 37: per-source sequence for deterministic message/contract IDs.
         self._msg_seq: int = 0
-        # Set by the bridge: logical tick source and negotiation log mirror.
-        self._model: WraithNetModel | None = None
-        self._bid_deadline_tick: int | None = None
-        # Optional override clock for tests (returns current logical tick).
+        # Set by the bridge (Phase 62 Part E): the logical tick and a sink for
+        # negotiation audit events. Never a handle on the world itself.
         self._tick_clock: Callable[[], int] | None = None
+        self._negotiation_log: Callable[[dict], None] | None = None
+        self._bid_deadline_tick: int | None = None
 
         self.role: str = "IDLE"
         self.rtb_reason: str | None = None
@@ -226,6 +223,23 @@ class JetAgentRuntime:
         # target_id -> (retry_tick, period, knowledge key at back-off time).
         self._cfp_backoff: dict[str, tuple[int, int, tuple]] = {}
 
+        # Phase 62 Part A. Contractor side: who awarded our commitment.
+        self.committed_manager_id: str | None = None
+        self.committed_contract_id: str | None = None
+        self._committed_rounds: int = 0
+        self._commit_tick: int = 0
+        # Manager side: (target_id, contractor_id) -> tick we last heard of them.
+        self._contractor_heard: dict[tuple[str, str], int] = {}
+        # Targets whose contractor was lost while we were busy; reopened when idle.
+        self._reopen: set[str] = set()
+        # Phase 62 Part B: target_id -> (manager_id, contract_id, claim tick, heard tick).
+        self.claims: dict[str, tuple[str, str, int, int]] = {}
+        # Phase 62 Part D: another jet told us the mission is complete.
+        self._mission_complete_heard: bool = False
+        # Multi-tick negotiation when the radio has latency (bridge-spawned).
+        self._negotiation_task: asyncio.Future | None = None
+        self._stopped: bool = False
+
     def _knowledge_key(self, target_id: str) -> tuple:
         """What could make a failed auction for target_id succeed next time."""
         obs = self.latest_observation
@@ -258,15 +272,10 @@ class JetAgentRuntime:
         return self._current_logical_tick() < entry[0]
 
     def _record_negotiation(self, event: dict) -> None:
-        """Append a negotiation audit event to runtime + model (Part H)."""
+        """Append a negotiation audit event locally and to the bridge's sink."""
         self.negotiation_events.append(event)
-        model = self._model
-        if model is not None:
-            log = getattr(model, "negotiation_events", None)
-            if log is None:
-                model.negotiation_events = []
-                log = model.negotiation_events
-            log.append(event)
+        if self._negotiation_log is not None:
+            self._negotiation_log(event)
 
     def _next_stable_id(self, *parts: object) -> str:
         self._msg_seq += 1
@@ -275,8 +284,6 @@ class JetAgentRuntime:
     def _current_logical_tick(self) -> int:
         if self._tick_clock is not None:
             return int(self._tick_clock())
-        if self._model is not None:
-            return int(self._model.tick)
         if self.latest_observation is not None:
             return int(self.latest_observation.tick)
         return 0
@@ -296,7 +303,17 @@ class JetAgentRuntime:
         start_tick = self._current_logical_tick()
         deadline_tick = start_tick + config.BID_TIMEOUT_TICKS
         self._bid_deadline_tick = deadline_tick
+        latency = self.broker.latency_ticks
         try:
+            if latency > 0:
+                # A bid needs a round trip on the radio: wait in world ticks.
+                deadline_tick = start_tick + self._bid_window_ticks()
+                self._bid_deadline_tick = deadline_tick
+                while self._current_logical_tick() < deadline_tick:
+                    await self.broker.next_tick()
+                for _ in range(3):  # let run() drain the bids delivered this tick
+                    await asyncio.sleep(0)
+                return True
             yields = 0
             # Extra yields beyond BID_TIMEOUT_TICKS give mailbox drain room
             # when multiple IDLE agents finish scan_and_negotiate concurrently.
@@ -310,6 +327,9 @@ class JetAgentRuntime:
         except asyncio.CancelledError:
             self._abort_open_management()
             return False
+
+    def _bid_window_ticks(self) -> int:
+        return max(config.BID_TIMEOUT_TICKS, 2 * self.broker.latency_ticks)
 
     def set_observation(self, observation: Observation) -> None:
         """Called by test code in this phase, and by the Bridge in Phase 4,
@@ -394,6 +414,23 @@ class JetAgentRuntime:
                 self._risk_context_hash = context_hash
                 self._risk_contacts = contacts
             return
+        if message.message_type == "CLAIM":
+            self._on_claim(message)
+            return
+        if message.message_type == "RELEASE":
+            self._on_release(message)
+            return
+        if message.message_type == "HEARTBEAT":
+            key = (message.target_id, message.sender_id)
+            if key in self._contractor_heard:
+                self._contractor_heard[key] = message.tick
+            return
+        if message.message_type == "REPORT":
+            self._on_report(message)
+            return
+        if message.message_type == "MISSION_COMPLETE":
+            self._mission_complete_heard = True
+            return
         if message.message_type == "CFP":
             await self._maybe_bid(message)
         elif (
@@ -407,6 +444,8 @@ class JetAgentRuntime:
                 message.target_id,
                 message.payload_offered or 0,
                 message.weapon_type,
+                manager_id=message.sender_id,
+                contract_id=message.contract_id,
             )
         elif message.message_type == "REJECT" and self.role == "CONTRACTOR_PENDING":
             self.role = "IDLE"
@@ -417,8 +456,11 @@ class JetAgentRuntime:
         return self._task
 
     def stop(self) -> None:
+        self._stopped = True  # a jet out of play transmits nothing more
         if self._task is not None:
             self._task.cancel()
+        if self._negotiation_task is not None:
+            self._negotiation_task.cancel()
 
     async def try_become_manager(self, target: TargetInfo) -> bool:
         """Call this when idle and aware of an unclaimed, un-destroyed target.
@@ -429,7 +471,10 @@ class JetAgentRuntime:
         contract_id = self._next_stable_id(
             self.agent_id, target.target_id, obs.tick, "CONTRACT"
         )
-        if not self.broker.try_open_contract(
+        if config.RADIO_CLAIMS:
+            if not await self._claim_by_message(target.target_id, contract_id, obs.tick):
+                return False
+        elif not self.broker.try_open_contract(
             target.target_id, contract_id, self.agent_id, obs.tick
         ):
             return False  # someone else already manages this target
@@ -439,6 +484,240 @@ class JetAgentRuntime:
         self._cfp_round = 0
         await self._broadcast_cfp_and_collect(target.hp_remaining)
         return True
+
+    # --- Phase 62 Part B: claims by message -------------------------------
+
+    def _is_claimed(self, target_id: str) -> bool:
+        """Does anyone (as far as this jet has heard) manage target_id?"""
+        if not config.RADIO_CLAIMS:
+            return self.broker.is_claimed(target_id)
+        return self._live_claim(target_id) is not None
+
+    def _live_claim(self, target_id: str) -> tuple[str, str, int, int] | None:
+        entry = self.claims.get(target_id)
+        if entry is None:
+            return None
+        now = self._current_logical_tick()
+        stale = config.CONTRACT_HEARTBEAT_TICKS * config.CONTRACT_HEARTBEAT_MISS_LIMIT
+        mine = entry[0] == self.agent_id
+        if (
+            now - entry[2] > self.broker.claim_ttl_ticks
+            or (not mine and now - entry[3] > stale)
+            or self._believed_dead(target_id)
+        ):
+            del self.claims[target_id]
+            return None
+        return entry
+
+    def _post(self, message_type: str, target_id: str, receiver_id: str = BROADCAST_ID, **fields) -> None:
+        if self._stopped:
+            return
+        tick = self._current_logical_tick()
+        self.broker.post(
+            Message(
+                message_id=self._next_stable_id(
+                    self.agent_id, target_id, tick, message_type, receiver_id
+                ),
+                tick=tick,
+                sender_id=self.agent_id,
+                receiver_id=receiver_id,
+                message_type=message_type,
+                target_id=target_id,
+                **fields,
+            )
+        )
+
+    def _announce_claim(self, target_id: str) -> None:
+        _mgr, contract_id, claim_tick, _heard = self.claims[target_id]
+        self._post("CLAIM", target_id, contract_id=contract_id, claim_tick=claim_tick)
+
+    async def _claim_by_message(self, target_id: str, contract_id: str, tick: int) -> bool:
+        """Broadcast a CLAIM, listen for rivals' claims this tick, keep it if we win."""
+        await asyncio.sleep(0)  # hear claims already on the air
+        if self.role != "IDLE" or self._live_claim(target_id) is not None:
+            return False
+        self.claims[target_id] = (self.agent_id, contract_id, tick, tick)
+        self._announce_claim(target_id)
+        self.role = "MANAGER"  # do not bid elsewhere while listening
+        for _ in range(3):
+            await asyncio.sleep(0)
+        self.role = "IDLE"
+        entry = self.claims.get(target_id)
+        return entry is not None and entry[1] == contract_id
+
+    def _on_claim(self, message: Message) -> None:
+        target_id = message.target_id
+        claim_tick = int(message.claim_tick if message.claim_tick is not None else message.tick)
+        rival = (message.sender_id, str(message.contract_id), claim_tick, message.tick)
+        current = self._live_claim(target_id)
+        if current is not None and current[0] == rival[0]:
+            self.claims[target_id] = rival  # a re-announcement: still alive
+            return
+        if current is None or (rival[2], rival[0]) < (current[2], current[0]):
+            self.claims[target_id] = rival
+            if current is not None and current[0] == self.agent_id:
+                self._lose_claim(target_id)
+        elif current[0] == self.agent_id:
+            self._announce_claim(target_id)  # we win: tell the rival now
+
+    def _lose_claim(self, target_id: str) -> None:
+        """A rival's claim beats ours: stop managing target_id (rule 3)."""
+        self._post(
+            "RELEASE", target_id, contract_id=self.open_contract_id or "released", reason="CLAIM_LOST"
+        )
+        self.managed_contracts.pop(target_id, None)
+        for key in [k for k in self._contractor_heard if k[0] == target_id]:
+            del self._contractor_heard[key]
+        self._reopen.discard(target_id)
+
+    def _on_release(self, message: Message) -> None:
+        target_id = message.target_id
+        entry = self.claims.get(target_id)
+        if entry is not None and entry[0] == message.sender_id:
+            del self.claims[target_id]
+        # A plain release (shortfall unfilled, gave up) leaves awarded work in
+        # place; only a manager that lost the claim conflict stands it down.
+        if (
+            message.reason == "CLAIM_LOST"
+            and self.role == "CONTRACTOR"
+            and self.committed_target_id == target_id
+            and self.committed_manager_id == message.sender_id
+        ):
+            self._record_negotiation(
+                {
+                    "event": "contract_released",
+                    "tick": self._current_logical_tick(),
+                    "target_id": target_id,
+                    "contractor_id": self.agent_id,
+                    "manager_id": message.sender_id,
+                }
+            )
+            self.role = "IDLE"
+            self.committed_target_id = None
+            self.committed_weapon_type = None
+            self.committed_payload = 0
+            self.committed_manager_id = None
+            self.committed_contract_id = None
+            self._progress = None
+
+    def _release_claim(self, target_id: str) -> None:
+        """Give target_id up so anyone may reopen it."""
+        if not config.RADIO_CLAIMS:
+            self.broker.close_contract(target_id)
+            return
+        entry = self.claims.get(target_id)
+        if entry is not None and entry[0] == self.agent_id:
+            del self.claims[target_id]
+            self._post("RELEASE", target_id, contract_id=entry[1])
+
+    def _claim_lost_mid_negotiation(self) -> bool:
+        if not config.RADIO_CLAIMS or self.managed_target_id is None:
+            return False
+        entry = self.claims.get(self.managed_target_id)
+        return entry is None or entry[0] != self.agent_id
+
+    # --- Phase 62 Part A: contract lifecycle ------------------------------
+
+    def _end_commitment(self, status: str, reason: str) -> None:
+        """Tell the manager our commitment ended. Callers clear the fields."""
+        manager_id = self.committed_manager_id
+        target_id = self.committed_target_id
+        if (
+            config.RADIO_CONTRACT_LIFECYCLE
+            and manager_id is not None
+            and manager_id != self.agent_id
+            and target_id is not None
+        ):
+            self._post(
+                "REPORT",
+                target_id,
+                receiver_id=manager_id,
+                contract_id=self.committed_contract_id or "unknown",
+                status=status,
+                reason=reason,
+                rounds_expended=max(0, self._committed_rounds - self.committed_payload),
+            )
+        self.committed_manager_id = None
+        self.committed_contract_id = None
+
+    def _on_report(self, message: Message) -> None:
+        target_id, contractor_id = message.target_id, message.sender_id
+        contractors = self.managed_contracts.get(target_id)
+        if contractors is None or contractor_id not in contractors:
+            return  # not ours, or already written off: late reports are no-ops
+        contractors.discard(contractor_id)
+        self._contractor_heard.pop((target_id, contractor_id), None)
+        self._record_negotiation(
+            {
+                "event": "report",
+                "tick": message.tick,
+                "target_id": target_id,
+                "contractor_id": contractor_id,
+                "status": message.status,
+                "reason": message.reason,
+                "rounds_expended": message.rounds_expended,
+            }
+        )
+        if message.status != "DONE":
+            self._contractor_lost(target_id)
+
+    def _contractor_lost(self, target_id: str) -> None:
+        """Re-auction the shortfall now if idle, else let someone else take it."""
+        self._remember_identified()
+        target = self._identified.get(target_id)
+        if target is None or target.hp_remaining <= 0:
+            if not self.managed_contracts.get(target_id):
+                self.managed_contracts.pop(target_id, None)
+            return
+        if self.role == "IDLE":
+            self._reopen.add(target_id)
+        elif not self.managed_contracts.get(target_id):
+            self._release_claim(target_id)
+
+    def _lifecycle_tick(self) -> None:
+        """Heartbeats out, missed heartbeats in, claim re-announcements."""
+        obs = self.latest_observation
+        if obs is None:
+            return
+        now = obs.tick
+        period = config.CONTRACT_HEARTBEAT_TICKS
+        if config.RADIO_CONTRACT_LIFECYCLE:
+            if (
+                self.role == "CONTRACTOR"
+                and self.committed_manager_id not in (None, self.agent_id)
+                and (now - self._commit_tick) % period == 0
+            ):
+                self._post(
+                    "HEARTBEAT",
+                    str(self.committed_target_id),
+                    receiver_id=str(self.committed_manager_id),
+                    contract_id=self.committed_contract_id or "unknown",
+                    position=obs.current_position,
+                    rounds_committed=self.committed_payload,
+                )
+            limit = period * config.CONTRACT_HEARTBEAT_MISS_LIMIT
+            for (target_id, contractor_id), heard in sorted(self._contractor_heard.items()):
+                if now - heard <= limit:
+                    continue
+                del self._contractor_heard[(target_id, contractor_id)]
+                contractors = self.managed_contracts.get(target_id)
+                if contractors is None or contractor_id not in contractors:
+                    continue
+                contractors.discard(contractor_id)
+                self._record_negotiation(
+                    {
+                        "event": "heartbeat_lost",
+                        "tick": now,
+                        "target_id": target_id,
+                        "contractor_id": contractor_id,
+                    }
+                )
+                self._contractor_lost(target_id)
+        if config.RADIO_CLAIMS:
+            for target_id in sorted(self.claims):
+                entry = self._live_claim(target_id)
+                if entry is not None and entry[0] == self.agent_id and (now - entry[2]) % period == 0 and now != entry[2]:
+                    self._announce_claim(target_id)
 
     async def _broadcast_cfp_and_collect(self, hp_needed: int) -> None:
         self._cfp_round += 1
@@ -565,12 +844,49 @@ class JetAgentRuntime:
         )
         if not await self._await_bid_window():
             return
+        if self._claim_lost_mid_negotiation():
+            await self._abandon_negotiation()
+            return
         await self._resolve_contract(hp_needed)
+
+    async def _abandon_negotiation(self) -> None:
+        """A rival's claim won while we collected bids: turn every bidder loose."""
+        assert self.latest_observation is not None
+        for bid in sorted(self._collected_bids, key=lambda b: b.sender_id):
+            if bid.sender_id == self.agent_id:
+                continue
+            await self.broker.send(
+                Message(
+                    message_id=self._next_stable_id(
+                        self.agent_id, self.managed_target_id, self.latest_observation.tick,
+                        "REJECT", bid.sender_id,
+                    ),
+                    contract_id=self.open_contract_id,
+                    tick=self.latest_observation.tick,
+                    sender_id=self.agent_id,
+                    receiver_id=bid.sender_id,
+                    message_type="REJECT",
+                    target_id=self.managed_target_id,
+                )
+            )
+        self._record_negotiation(
+            {
+                "event": "claim_lost",
+                "tick": self.latest_observation.tick,
+                "contract_id": self.open_contract_id,
+                "target_id": self.managed_target_id,
+            }
+        )
+        self._collected_bids = []
+        self.open_contract_id = None
+        self.managed_target_id = None
+        if self.role == "MANAGER":
+            self.role = "IDLE"
 
     def _abort_open_management(self) -> None:
         """Release a mid-negotiation claim if the tick wait cancels us."""
         if self.managed_target_id is not None:
-            self.broker.close_contract(self.managed_target_id)
+            self._release_claim(self.managed_target_id)
             self.open_contract_id = None
             self.managed_target_id = None
         if self.role == "MANAGER":
@@ -660,7 +976,7 @@ class JetAgentRuntime:
 
         if not self._collected_bids:
             # Another round this tick would hear the same silence.
-            self.broker.close_contract(self.managed_target_id)
+            self._release_claim(self.managed_target_id)
             self._record_negotiation(
                 {
                     "event": "no_bids",
@@ -739,6 +1055,8 @@ class JetAgentRuntime:
                         self.managed_target_id,
                         winner.payload_offered,
                         winner.weapon_type,
+                        manager_id=self.agent_id,
+                        contract_id=self.open_contract_id,
                     )
                 continue
             decision = "ACCEPT" if winner is not None else "REJECT"
@@ -746,6 +1064,11 @@ class JetAgentRuntime:
                 self.managed_contracts.setdefault(self.managed_target_id, set()).add(
                     bid.sender_id
                 )
+                if config.RADIO_CONTRACT_LIFECYCLE:
+                    # The first heartbeat leaves a latency after the ACCEPT lands.
+                    self._contractor_heard[(self.managed_target_id, bid.sender_id)] = (
+                        self.latest_observation.tick + self.broker.latency_ticks
+                    )
             await self.broker.send(
                 Message(
                     message_id=self._next_stable_id(
@@ -771,7 +1094,7 @@ class JetAgentRuntime:
             return
 
         if remaining > 0:
-            self.broker.close_contract(self.managed_target_id)
+            self._release_claim(self.managed_target_id)
             self._record_negotiation(
                 {
                     "event": "reservation_release",
@@ -869,14 +1192,24 @@ class JetAgentRuntime:
         )
 
     def _commit(
-        self, target_id: str, payload_offered: int, weapon_type: str | None
+        self,
+        target_id: str,
+        payload_offered: int,
+        weapon_type: str | None,
+        *,
+        manager_id: str | None = None,
+        contract_id: str | None = None,
     ) -> None:
         self.role = "CONTRACTOR"
         self.committed_target_id = target_id
         self.committed_payload = payload_offered
         self.committed_weapon_type = weapon_type
         self.pending_bid_since_tick = None
+        self.committed_manager_id = manager_id
+        self.committed_contract_id = contract_id
+        self._committed_rounds = payload_offered
         obs = self.latest_observation
+        self._commit_tick = obs.tick if obs is not None else 0
         self._commit_stock = obs.payload.get(weapon_type or "", 0) if obs is not None else 0
 
     def check_pending_bid_timeout(self) -> None:
@@ -886,9 +1219,13 @@ class JetAgentRuntime:
         if self.role != "CONTRACTOR_PENDING" or self.pending_bid_since_tick is None:
             return
         obs = self.latest_observation
+        # With latency, the decision arrives a whole bid window plus a hop later.
+        ttl = config.CONTRACTOR_PENDING_TTL_TICKS
+        if self.broker.latency_ticks > 0:
+            ttl += self._bid_window_ticks() + self.broker.latency_ticks
         if (
             obs is not None
-            and obs.tick - self.pending_bid_since_tick > config.CONTRACTOR_PENDING_TTL_TICKS
+            and obs.tick - self.pending_bid_since_tick > ttl
         ):
             self.role = "IDLE"
             self.pending_bid_since_tick = None
@@ -900,6 +1237,7 @@ class JetAgentRuntime:
         committed type actually leaving the rail; ``committed_payload`` is not
         evidence, since it counts down even when the world refuses a release.
         """
+        self._lifecycle_tick()
         obs = self.latest_observation
         self._remember_identified()
         target = self._identified.get(self.committed_target_id or "")
@@ -920,8 +1258,8 @@ class JetAgentRuntime:
         if obs.tick - last[1] < config.CONTRACT_PROGRESS_TTL_TICKS:
             return
         target_id = self.committed_target_id
-        # ponytail: closes the whole claim; Phase 62 REPORT ABORTED tells the manager instead.
-        self.broker.close_contract(target_id)
+        # Registry mode closes the manager's claim too; with Part B only our own.
+        self._release_claim(target_id)
         self._record_negotiation(
             {
                 "event": "contract_abandoned",
@@ -932,6 +1270,7 @@ class JetAgentRuntime:
                 "reason": "NO_PROGRESS",
             }
         )
+        self._end_commitment("ABORTED", "NO_PROGRESS")
         self.role = "IDLE"
         self.committed_target_id = None
         self.committed_weapon_type = None
@@ -977,6 +1316,14 @@ class JetAgentRuntime:
             return
         if self.role == "MANAGER" or self.managed_target_id is not None:
             self._abort_open_management()
+        if self.committed_target_id is not None:
+            self._end_commitment("ABORTED", f"RTB_{reason}")
+        if (
+            reason == "MISSION_COMPLETE"
+            and config.RADIO_MISSION_BY_KNOWLEDGE
+            and not self._mission_complete_heard
+        ):
+            self._post("MISSION_COMPLETE", "MISSION")
         self.role = "RTB"
         self.rtb_reason = reason
         self.committed_target_id = None
@@ -1011,7 +1358,7 @@ class JetAgentRuntime:
         self._remember_identified()
         live = [t for t in self._identified.values() if t.hp_remaining > 0]
         unidentified, reachable = [], []
-        for xy in obs.briefed_seek_positions:
+        for xy in self._briefed_seek(obs):
             known = [t for t in live if math.dist(xy, t.position) <= 1.0]
             if not known:
                 unidentified.append(xy)
@@ -1030,9 +1377,41 @@ class JetAgentRuntime:
             return False
         # Every briefed subject is identified and out of reach, or (no brief)
         # every target we know of is.
-        return bool(obs.briefed_seek_positions) or any(
+        return bool(self._briefed_seek(obs)) or any(
             t.hp_remaining > 0 for t in self.effective_known_targets()
         )
+
+    # --- Phase 62 Part D: mission complete by knowledge -------------------
+
+    def _believed_dead(self, subject_id: str) -> bool:
+        info = self._identified.get(subject_id)
+        if info is None:
+            entry = self.world_view.get(subject_id)
+            info = entry[0] if entry is not None else None
+        return info is not None and info.hp_remaining <= 0
+
+    def _briefed_seek(self, obs: Observation) -> list[tuple[float, float]]:
+        """Brief waypoints for subjects this jet does not know to be dead.
+
+        Without Part D the world already dropped the dead ones (ground truth).
+        """
+        if not obs.briefed_subject_ids:
+            return obs.briefed_seek_positions
+        return [
+            xy
+            for sid, xy in zip(obs.briefed_subject_ids, obs.briefed_seek_positions)
+            if not self._believed_dead(sid)
+        ]
+
+    def mission_complete(self) -> bool:
+        """Every briefed DESTROY subject is dead as far as we know, or we were told."""
+        obs = self.latest_observation
+        if not config.RADIO_MISSION_BY_KNOWLEDGE or obs is None or self.role == "RTB":
+            return False
+        if self._mission_complete_heard:
+            return True
+        self._remember_identified()
+        return bool(obs.briefed_subject_ids) and not self._briefed_seek(obs)
 
     def cancel_winchester(self) -> bool:
         """A winchester RTB turns back when a target it can damage shows up."""
@@ -1189,7 +1568,7 @@ class JetAgentRuntime:
                     t.hp_remaining > 0
                     and math.dist(nearest, t.position) <= 1.0
                     and self._can_deliver(obs, t)
-                    and not self.broker.is_claimed(t.target_id)
+                    and not self._is_claimed(t.target_id)
                     and not self._backing_off(t.target_id)
                     for t in self._identified.values()
                 )
@@ -1261,7 +1640,12 @@ class JetAgentRuntime:
                 # The overflight floor rose above the release ceiling mid-run,
                 # or every strike was refused by the world.
                 self._undeliverable.add(target.target_id)
-                self.broker.close_contract(target.target_id)
+                self._release_claim(target.target_id)
+                self._end_commitment("FAILED", "RELEASE_UNREACHABLE")
+            elif target is not None and target.hp_remaining <= 0:
+                self._end_commitment("DONE", "TARGET_DESTROYED")
+            else:
+                self._end_commitment("FAILED", "ROUNDS_EXPENDED")
             self.committed_target_id = None
             self.committed_weapon_type = None
             self.role = "IDLE"
@@ -1411,12 +1795,34 @@ class JetAgentRuntime:
         if self.role != "IDLE" or self.latest_observation is None:
             return
         obs = self.latest_observation
+        if self._reopen:
+            self._remember_identified()
+        while self._reopen:
+            target_id = min(self._reopen)
+            self._reopen.discard(target_id)
+            target = self._identified.get(target_id)
+            if target is None or target.hp_remaining <= 0:
+                continue
+            claim = self._live_claim(target_id) if config.RADIO_CLAIMS else None
+            if claim is not None and claim[0] != self.agent_id:
+                continue  # someone else took it over meanwhile
+            self.role = "MANAGER"
+            self.managed_target_id = target_id
+            self.open_contract_id = self._next_stable_id(
+                self.agent_id, target_id, obs.tick, "REOPEN"
+            )
+            if config.RADIO_CLAIMS and claim is None:
+                self.claims[target_id] = (self.agent_id, self.open_contract_id, obs.tick, obs.tick)
+                self._announce_claim(target_id)
+            self._cfp_round = 0
+            await self._broadcast_cfp_and_collect(target.hp_remaining)
+            return
         for target in self.effective_known_targets():
             if target.hp_remaining <= 0:
                 continue
             # Live claim check: Observation.claimed is a tick-start snapshot and
             # can be stale when multiple IDLE agents scan concurrently.
-            if target.claimed or self.broker.is_claimed(target.target_id):
+            if target.claimed or self._is_claimed(target.target_id):
                 continue
             if target.target_id in self._undeliverable or self._backing_off(
                 target.target_id
