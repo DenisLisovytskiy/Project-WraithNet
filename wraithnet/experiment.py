@@ -85,6 +85,8 @@ def apply_config_overrides(overrides: dict[str, object]) -> None:
             ok = type(value) is int  # a float tick count would break range()
         elif _is_number(current):
             ok = _is_number(value)
+        elif current is None:  # optional limit, e.g. RADIO_RANGE
+            ok = value is None or _is_number(value)
         else:
             ok = isinstance(current, (bool, str)) and type(value) is type(current)
         if not ok:

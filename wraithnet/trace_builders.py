@@ -31,6 +31,16 @@ if TYPE_CHECKING:
     from wraithnet.bridge import WraithNetBridge
 
 
+def _is_claimed(bridge: WraithNetBridge, target_id: str) -> bool:
+    """Observer view: Phase 62 Part B claims live in each jet's own table."""
+    if not config.RADIO_CLAIMS:
+        return bridge.broker.is_claimed(target_id)
+    return any(
+        (claim := agent.claims.get(target_id)) is not None and claim[0] == agent.agent_id
+        for agent in bridge.agents.values()
+    )
+
+
 def catalog_header_fields() -> dict:
     """Weapon/airframe overlay tables shared by the recorder and the editor."""
     return {
@@ -127,7 +137,7 @@ def build_trace_tick(
         TargetFrame(
             target_id=tid,
             hp_remaining=t.hp_remaining,
-            claimed=bridge.broker.is_claimed(tid),
+            claimed=_is_claimed(bridge, tid),
         )
         for tid, t in model.targets.items()
     ]
