@@ -1,0 +1,20 @@
+{
+  "name": "allocation_v1",
+  "description": "Phase 61: the CNP swarm against five yardstick allocators on every preset, plus a jammer-count sweep for CNP. Baselines are not on the radio, so jamming never touches their assignments; the jammer cells pair with cnp_jammers_0 on the same seed.",
+  "max_ticks": 1000,
+  "presets": ["TRAINING", "STANDARD", "CONTESTED", "NIGHTMARE"],
+  "seeds": "0-99",
+  "baseline_cell": "greedy_nearest",
+  "cells": [
+    {"cell": "cnp", "allocator": "cnp"},
+    {"cell": "cnp_legacy_utility", "allocator": "cnp_legacy_utility"},
+    {"cell": "random", "allocator": "random"},
+    {"cell": "greedy_nearest", "allocator": "greedy_nearest"},
+    {"cell": "central_oracle", "allocator": "central_oracle"},
+    {"cell": "central_fog", "allocator": "central_fog"},
+    {"cell": "cnp_jammers_0", "allocator": "cnp", "params": {"jammer_count": 0}, "baseline": "cnp_jammers_0"},
+    {"cell": "cnp_jammers_2", "allocator": "cnp", "params": {"jammer_count": 2}, "baseline": "cnp_jammers_0"},
+    {"cell": "cnp_jammers_4", "allocator": "cnp", "params": {"jammer_count": 4}, "baseline": "cnp_jammers_0"},
+    {"cell": "cnp_jammers_8", "allocator": "cnp", "params": {"jammer_count": 8}, "baseline": "cnp_jammers_0"}
+  ]
+}
