@@ -240,6 +240,10 @@ class Observation(BaseModel):
     # Not sensor contacts — jets may MOVE toward these under fog of war until
     # a live TargetInfo appears in known_targets / world_view.
     briefed_seek_positions: list[tuple[float, float]] = Field(default_factory=list)
+    # Phase 62 Part D: subject ids parallel to briefed_seek_positions. When set,
+    # the brief lists every required DESTROY subject, dead or alive; the jet
+    # decides from its own knowledge which ones are done.
+    briefed_subject_ids: list[str] = Field(default_factory=list)
 
     # Battlespace diagonal for CNP distance normalization (scenario-aware).
     map_diagonal: float = Field(default=MAX_GRID_DISTANCE, gt=0.0)
@@ -347,7 +351,9 @@ class Message(BaseModel):
     receiver_id: str  # BROADCAST_ID sentinel, or a specific agent_id
 
     message_type: Literal[
-        "CFP", "BID", "ACCEPT", "REJECT", "DATALINK_CONTACT", "RISK_UPDATE"
+        "CFP", "BID", "ACCEPT", "REJECT", "DATALINK_CONTACT", "RISK_UPDATE",
+        # Phase 62: contract lifecycle, claims by message, mission complete.
+        "REPORT", "HEARTBEAT", "CLAIM", "RELEASE", "MISSION_COMPLETE",
     ]
 
     target_id: str
@@ -370,8 +376,21 @@ class Message(BaseModel):
     threat_contacts: list[dict] = Field(default_factory=list)
     proposals: list[dict] = Field(default_factory=list)
 
+    # Phase 62: REPORT status / reason / rounds; HEARTBEAT position / rounds left.
+    status: Optional[Literal["DONE", "FAILED", "ABORTED"]] = None
+    reason: Optional[str] = None
+    rounds_expended: Optional[int] = None
+    rounds_committed: Optional[int] = None
+    position: Optional[tuple[float, float]] = None
+    # CLAIM: the tick the claim was first made; ranks rival claims (earliest wins).
+    claim_tick: Optional[int] = None
+
     @model_validator(mode="after")
     def _check_required_fields_for_message_type(self) -> "Message":
+        if self.message_type == "MISSION_COMPLETE":
+            if self.receiver_id != BROADCAST_ID:
+                raise ValueError("MISSION_COMPLETE must be broadcast")
+            return self
         if self.message_type == "DATALINK_CONTACT":
             if self.target_info is None:
                 raise ValueError("DATALINK_CONTACT requires target_info")
@@ -403,9 +422,15 @@ class Message(BaseModel):
             if self.payload_offered is None or self.bid_utility is None or self.weapon_type is None:
                 raise ValueError("BID requires payload_offered, bid_utility, and weapon_type")
 
-        if self.message_type in ("BID", "ACCEPT", "REJECT"):
+        if self.message_type == "REPORT" and self.status is None:
+            raise ValueError("REPORT requires status")
+
+        if self.message_type in ("BID", "ACCEPT", "REJECT", "REPORT", "HEARTBEAT"):
             if self.receiver_id == BROADCAST_ID:
                 raise ValueError(f"{self.message_type} must not be broadcast")
+
+        if self.message_type in ("CLAIM", "RELEASE") and self.receiver_id != BROADCAST_ID:
+            raise ValueError(f"{self.message_type} must be broadcast")
 
         return self
 
