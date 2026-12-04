@@ -234,6 +234,26 @@ def obstacle_height_at(terrain: TerrainGrid, position: tuple[float, float]) -> f
     return cell_obstacle_height(terrain.cells[row][col])
 
 
+ObstacleRows = list[tuple[float, list[tuple[int, float, float, float, float, float]]]]
+
+
+def obstacle_rows(terrain: TerrainGrid) -> ObstacleRows:
+    """Per row: tallest obstacle, and every cell with something on it as
+    ``(col, height, x0, y0, x1, y1)``.
+
+    Snapshot of ``terrain``; rebuild it if the cells change.
+    """
+    rows: ObstacleRows = []
+    for r, row in enumerate(terrain.cells):
+        cells = [
+            (c, height, *_cell_bounds(terrain, c, r))
+            for c, cell in enumerate(row)
+            if (height := cell_obstacle_height(cell)) > 0.0
+        ]
+        rows.append((max((cell[1] for cell in cells), default=0.0), cells))
+    return rows
+
+
 def lookahead_required_altitude(
     terrain: TerrainGrid,
     center: tuple[float, float],
@@ -242,6 +262,7 @@ def lookahead_required_altitude(
     climb_per_tick: float,
     clearance: float,
     lag_ticks: int = 0,
+    obstacles: ObstacleRows | None = None,
 ) -> float:
     """Lowest altitude from which a rate-limited climb still clears everything.
 
@@ -251,7 +272,7 @@ def lookahead_required_altitude(
     tick therefore never meets a roof or treetop below ``clearance``,
     whichever way the jet turns. Distance-based (not heading-based) so far
     buildings and ones behind the jet barely count, which leaves room to fly
-    low.
+    low. Pass ``obstacles`` from :func:`obstacle_rows` to skip rebuilding it.
     """
     reach = max(reach_per_tick, 1e-9)
     ticks_to_clear = math.ceil((CITY_HEIGHT_MAX + clearance) / climb_per_tick)
@@ -262,16 +283,30 @@ def lookahead_required_altitude(
     y1 = min(max(center[1] + radius, 0.0), terrain.world_height)
     c0, r0 = world_to_cell(terrain, x0, y0)
     c1, r1 = world_to_cell(terrain, x1, y1)
+    if obstacles is None:
+        obstacles = obstacle_rows(terrain)
+    cx, cy = center
+    center_row = world_to_cell(terrain, cx, cy)[1]
     need = 0.0
-    for r in range(r0, r1 + 1):
-        for c in range(c0, c1 + 1):
-            height = cell_obstacle_height(terrain.cells[r][c])
-            if height <= 0.0:
+    # Nearest rows first so ``need`` rises early and far rows get skipped.
+    for r in sorted(range(r0, r1 + 1), key=lambda r: abs(r - center_row)):
+        tallest, cells = obstacles[r]
+        if not cells:
+            continue
+        # Every cell in the row is at least the row's dy away.
+        _, _, _, by0, _, by1 = cells[0]
+        dy = max(by0 - cy, 0.0, cy - by1)
+        ticks = max(0, math.floor(dy / reach) - lag_ticks)
+        if tallest + clearance - climb_per_tick * ticks <= need:
+            continue
+        for c, height, bx0, by0, bx1, by1 in cells:
+            if c < c0:
                 continue
-            bx0, by0, bx1, by1 = _cell_bounds(terrain, c, r)
+            if c > c1:
+                break
             # Nearest point of the cell, so entering its edge counts.
-            dx = max(bx0 - center[0], 0.0, center[0] - bx1)
-            dy = max(by0 - center[1], 0.0, center[1] - by1)
+            dx = max(bx0 - cx, 0.0, cx - bx1)
+            dy = max(by0 - cy, 0.0, cy - by1)
             ticks = max(0, math.floor(math.hypot(dx, dy) / reach) - lag_ticks)
             need = max(need, height + clearance - climb_per_tick * ticks)
     return need

@@ -1,0 +1,2806 @@
+{
+ "CONTESTED-0": {
+  "aaa_ammo_remaining": 0,
+  "aaa_bursts": 0,
+  "aaa_damage": 0,
+  "aaa_hits": 0,
+  "aaa_kills": 0,
+  "aaa_rounds": 0,
+  "agm84_hit_rate": 0.0,
+  "agm84_hits": 0,
+  "agm84_launches": 0,
+  "aircraft_losses_to_aaa": 0,
+  "awards_by_flare_readiness": {
+   "high": 12,
+   "medium": 1
+  },
+  "carrier_count": 0,
+  "carrier_recoveries": 0,
+  "ciws_attempts": 1,
+  "ciws_intercepts": 0,
+  "contributors_by_target": {
+   "SAM_01": [
+    "Jet_01"
+   ],
+   "SAM_02": [
+    "Jet_01"
+   ],
+   "Target_01": [
+    "Jet_02",
+    "Jet_03"
+   ],
+   "Target_03": [
+    "Jet_01"
+   ],
+   "Target_04": [
+    "Jet_01",
+    "Jet_02"
+   ],
+   "Target_05": [
+    "Jet_01"
+   ],
+   "Target_06": [
+    "Jet_02"
+   ]
+  },
+  "corvette_count": 1,
+  "corvette_losses": 0,
+  "corvette_sam_launches": 4,
+  "deaths_by_guidance": {
+   "INFRARED": 1,
+   "RADAR": 1
+  },
+  "deck_gun_hits": 0,
+  "flare_attempts": 5,
+  "flare_successes": 0,
+  "flares_remaining": {},
+  "jets_crashed": 0,
+  "jets_destroyed": 2,
+  "jets_returned_to_base": 2,
+  "jets_still_flying": 0,
+  "low_confidence_coverage_awards": 13,
+  "missile_decoyed": 0,
+  "missile_fuel_expired": 0,
+  "missile_hits": 46,
+  "missile_intercepted": 0,
+  "missile_launches": 46,
+  "missile_lost_lock": 0,
+  "missile_misses": 0,
+  "missile_outcomes_by_seeker": {
+   "AGM65": 9,
+   "SAM_IR": 9,
+   "SAM_RADAR": 28
+  },
+  "mission_aborted": true,
+  "negotiation_decline_reasons": {
+   "MANAGER_REJECTED": 3
+  },
+  "negotiation_event_count": 57,
+  "notch_attempts": 7,
+  "notch_completions": 0,
+  "notch_lock_breaks": 0,
+  "objective_outcomes": {
+   "OBJ_DESTROY_ALL": "PENDING",
+   "OBJ_RETURN_ALL": "COMPLETE"
+  },
+  "per_jet_distance_traveled": {
+   "Jet_01": 877.4210257727271,
+   "Jet_02": 939.6317346032788,
+   "Jet_03": 714.5713883875255,
+   "Jet_04": 303.89243184304206
+  },
+  "per_jet_total_payload_remaining": {
+   "Jet_01": 4,
+   "Jet_02": 2,
+   "Jet_03": 0,
+   "Jet_04": 10
+  },
+  "per_weapon_type_missiles_fired": {
+   "AGM65": 9,
+   "JDAM": 6
+  },
+  "reservation_overkill_milli": 0,
+  "solved": false,
+  "swarm_wiped_out": false,
+  "tank_ammo_remaining": 24,
+  "tank_distance_traveled": 139.76399682153956,
+  "tank_hits": 0,
+  "tank_kills_enemy": 0,
+  "tank_kills_friendly": 0,
+  "tank_losses_enemy": 0,
+  "tank_losses_friendly": 0,
+  "tank_rounds": 0,
+  "targets_destroyed": 6,
+  "ticks_elapsed": 300,
+  "total_distance_traveled": 2835.5165806065734,
+  "total_jammed_agent_ticks": 33,
+  "total_missiles_fired": 15,
+  "total_targets": 9
+ },
+ "CONTESTED-1": {
+  "aaa_ammo_remaining": 45,
+  "aaa_bursts": 1,
+  "aaa_damage": 0,
+  "aaa_hits": 0,
+  "aaa_kills": 0,
+  "aaa_rounds": 3,
+  "agm84_hit_rate": 0.0,
+  "agm84_hits": 0,
+  "agm84_launches": 0,
+  "aircraft_losses_to_aaa": 0,
+  "awards_by_flare_readiness": {
+   "high": 10,
+   "medium": 4
+  },
+  "carrier_count": 0,
+  "carrier_recoveries": 0,
+  "ciws_attempts": 10,
+  "ciws_intercepts": 0,
+  "contributors_by_target": {
+   "Corvette_01": [
+    "Jet_01",
+    "Jet_03",
+    "Jet_04"
+   ],
+   "ETank_01": [
+    "Jet_03",
+    "Jet_04"
+   ],
+   "SAM_02": [
+    "Jet_02"
+   ],
+   "Target_01": [
+    "Jet_05"
+   ],
+   "Target_03": [
+    "Jet_02",
+    "Jet_05"
+   ],
+   "Target_04": [
+    "Jet_03"
+   ],
+   "Target_05": [
+    "Jet_02"
+   ],
+   "Target_06": [
+    "Jet_05"
+   ]
+  },
+  "corvette_count": 1,
+  "corvette_losses": 1,
+  "corvette_sam_launches": 8,
+  "deaths_by_guidance": {
+   "RADAR": 1
+  },
+  "deck_gun_hits": 0,
+  "flare_attempts": 4,
+  "flare_successes": 0,
+  "flares_remaining": {},
+  "jets_crashed": 0,
+  "jets_destroyed": 2,
+  "jets_returned_to_base": 3,
+  "jets_still_flying": 0,
+  "low_confidence_coverage_awards": 11,
+  "missile_decoyed": 0,
+  "missile_fuel_expired": 0,
+  "missile_hits": 32,
+  "missile_intercepted": 0,
+  "missile_launches": 32,
+  "missile_lost_lock": 0,
+  "missile_misses": 0,
+  "missile_outcomes_by_seeker": {
+   "AGM65": 6,
+   "SAM_IR": 6,
+   "SAM_RADAR": 20
+  },
+  "mission_aborted": true,
+  "negotiation_decline_reasons": {
+   "MANAGER_REJECTED": 5
+  },
+  "negotiation_event_count": 60,
+  "notch_attempts": 2,
+  "notch_completions": 0,
+  "notch_lock_breaks": 0,
+  "objective_outcomes": {
+   "OBJ_DESTROY_ALL": "PENDING",
+   "OBJ_RETURN_ALL": "COMPLETE"
+  },
+  "per_jet_distance_traveled": {
+   "Jet_01": 170.3527805470703,
+   "Jet_02": 436.14098153541664,
+   "Jet_03": 1083.629154382482,
+   "Jet_04": 760.5398222638017,
+   "Jet_05": 656.519541025144
+  },
+  "per_jet_total_payload_remaining": {
+   "Jet_01": 9,
+   "Jet_02": 0,
+   "Jet_03": 0,
+   "Jet_04": 6,
+   "Jet_05": 0
+  },
+  "per_weapon_type_missiles_fired": {
+   "AGM65": 6,
+   "JDAM": 14
+  },
+  "reservation_overkill_milli": 5000,
+  "solved": false,
+  "swarm_wiped_out": false,
+  "tank_ammo_remaining": 24,
+  "tank_distance_traveled": 64.99999999999994,
+  "tank_hits": 0,
+  "tank_kills_enemy": 0,
+  "tank_kills_friendly": 0,
+  "tank_losses_enemy": 0,
+  "tank_losses_friendly": 0,
+  "tank_rounds": 0,
+  "targets_destroyed": 4,
+  "ticks_elapsed": 283,
+  "total_distance_traveled": 3107.182279753915,
+  "total_jammed_agent_ticks": 9,
+  "total_missiles_fired": 20,
+  "total_targets": 10
+ },
+ "CONTESTED-2": {
+  "aaa_ammo_remaining": 0,
+  "aaa_bursts": 0,
+  "aaa_damage": 0,
+  "aaa_hits": 0,
+  "aaa_kills": 0,
+  "aaa_rounds": 0,
+  "agm84_hit_rate": 0.0,
+  "agm84_hits": 0,
+  "agm84_launches": 0,
+  "aircraft_losses_to_aaa": 0,
+  "awards_by_flare_readiness": {
+   "high": 9,
+   "medium": 1
+  },
+  "carrier_count": 0,
+  "carrier_recoveries": 0,
+  "ciws_attempts": 0,
+  "ciws_intercepts": 0,
+  "contributors_by_target": {
+   "SAM_01": [
+    "Jet_02"
+   ],
+   "SAM_02": [
+    "Jet_02"
+   ],
+   "Target_01": [
+    "Jet_03"
+   ],
+   "Target_02": [
+    "Jet_01"
+   ],
+   "Target_03": [
+    "Jet_01"
+   ],
+   "Target_04": [
+    "Jet_03"
+   ],
+   "Target_05": [
+    "Jet_04"
+   ],
+   "Target_06": [
+    "Jet_01",
+    "Jet_02",
+    "Jet_04"
+   ]
+  },
+  "corvette_count": 0,
+  "corvette_losses": 0,
+  "corvette_sam_launches": 0,
+  "deaths_by_guidance": {},
+  "deck_gun_hits": 0,
+  "flare_attempts": 2,
+  "flare_successes": 0,
+  "flares_remaining": {},
+  "jets_crashed": 0,
+  "jets_destroyed": 0,
+  "jets_returned_to_base": 4,
+  "jets_still_flying": 0,
+  "low_confidence_coverage_awards": 10,
+  "missile_decoyed": 0,
+  "missile_fuel_expired": 0,
+  "missile_hits": 19,
+  "missile_intercepted": 0,
+  "missile_launches": 20,
+  "missile_lost_lock": 1,
+  "missile_misses": 0,
+  "missile_outcomes_by_seeker": {
+   "AGM65": 12,
+   "SAM_IR": 5,
+   "SAM_RADAR": 3
+  },
+  "mission_aborted": true,
+  "negotiation_decline_reasons": {
+   "MANAGER_REJECTED": 7
+  },
+  "negotiation_event_count": 52,
+  "notch_attempts": 0,
+  "notch_completions": 0,
+  "notch_lock_breaks": 0,
+  "objective_outcomes": {
+   "OBJ_DESTROY_ALL": "PENDING",
+   "OBJ_RETURN_ALL": "COMPLETE"
+  },
+  "per_jet_distance_traveled": {
+   "Jet_01": 883.1700032136883,
+   "Jet_02": 753.5426159791928,
+   "Jet_03": 510.1241487534119,
+   "Jet_04": 658.4284603419245
+  },
+  "per_jet_total_payload_remaining": {
+   "Jet_01": 5,
+   "Jet_02": 3,
+   "Jet_03": 0,
+   "Jet_04": 6
+  },
+  "per_weapon_type_missiles_fired": {
+   "AGM65": 12,
+   "JDAM": 5
+  },
+  "reservation_overkill_milli": 0,
+  "solved": false,
+  "swarm_wiped_out": false,
+  "tank_ammo_remaining": 0,
+  "tank_distance_traveled": 0,
+  "tank_hits": 0,
+  "tank_kills_enemy": 0,
+  "tank_kills_friendly": 0,
+  "tank_losses_enemy": 0,
+  "tank_losses_friendly": 0,
+  "tank_rounds": 0,
+  "targets_destroyed": 7,
+  "ticks_elapsed": 298,
+  "total_distance_traveled": 2805.2652282882173,
+  "total_jammed_agent_ticks": 27,
+  "total_missiles_fired": 17,
+  "total_targets": 8
+ },
+ "CONTESTED-3": {
+  "aaa_ammo_remaining": 48,
+  "aaa_bursts": 0,
+  "aaa_damage": 0,
+  "aaa_hits": 0,
+  "aaa_kills": 0,
+  "aaa_rounds": 0,
+  "agm84_hit_rate": 0.0,
+  "agm84_hits": 0,
+  "agm84_launches": 0,
+  "aircraft_losses_to_aaa": 0,
+  "awards_by_flare_readiness": {
+   "high": 11,
+   "medium": 2
+  },
+  "carrier_count": 0,
+  "carrier_recoveries": 0,
+  "ciws_attempts": 0,
+  "ciws_intercepts": 0,
+  "contributors_by_target": {
+   "AAA_01": [
+    "Jet_03"
+   ],
+   "ETank_01": [
+    "Jet_02",
+    "Jet_03",
+    "Jet_04"
+   ],
+   "SAM_01": [
+    "Jet_03"
+   ],
+   "SAM_02": [
+    "Jet_04"
+   ],
+   "Target_01": [
+    "Jet_01"
+   ],
+   "Target_02": [
+    "Jet_01",
+    "Jet_04"
+   ],
+   "Target_03": [
+    "Jet_04"
+   ],
+   "Target_04": [
+    "Jet_01",
+    "Jet_02"
+   ],
+   "Target_05": [
+    "Jet_02"
+   ]
+  },
+  "corvette_count": 0,
+  "corvette_losses": 0,
+  "corvette_sam_launches": 0,
+  "deaths_by_guidance": {},
+  "deck_gun_hits": 0,
+  "flare_attempts": 1,
+  "flare_successes": 1,
+  "flares_remaining": {},
+  "jets_crashed": 0,
+  "jets_destroyed": 0,
+  "jets_returned_to_base": 4,
+  "jets_still_flying": 0,
+  "low_confidence_coverage_awards": 13,
+  "missile_decoyed": 1,
+  "missile_fuel_expired": 0,
+  "missile_hits": 26,
+  "missile_intercepted": 0,
+  "missile_launches": 27,
+  "missile_lost_lock": 0,
+  "missile_misses": 0,
+  "missile_outcomes_by_seeker": {
+   "AGM65": 13,
+   "SAM_IR": 2,
+   "SAM_RADAR": 12
+  },
+  "mission_aborted": true,
+  "negotiation_decline_reasons": {
+   "MANAGER_REJECTED": 2
+  },
+  "negotiation_event_count": 54,
+  "notch_attempts": 2,
+  "notch_completions": 0,
+  "notch_lock_breaks": 0,
+  "objective_outcomes": {
+   "OBJ_DESTROY_ALL": "PENDING",
+   "OBJ_RETURN_ALL": "COMPLETE"
+  },
+  "per_jet_distance_traveled": {
+   "Jet_01": 1156.219178328111,
+   "Jet_02": 823.6900061747821,
+   "Jet_03": 447.7468352689962,
+   "Jet_04": 1592.0279460153542
+  },
+  "per_jet_total_payload_remaining": {
+   "Jet_01": 1,
+   "Jet_02": 0,
+   "Jet_03": 0,
+   "Jet_04": 2
+  },
+  "per_weapon_type_missiles_fired": {
+   "AGM65": 13,
+   "JDAM": 15
+  },
+  "reservation_overkill_milli": 0,
+  "solved": false,
+  "swarm_wiped_out": false,
+  "tank_ammo_remaining": 0,
+  "tank_distance_traveled": 24.999999999999986,
+  "tank_hits": 0,
+  "tank_kills_enemy": 0,
+  "tank_kills_friendly": 0,
+  "tank_losses_enemy": 1,
+  "tank_losses_friendly": 0,
+  "tank_rounds": 0,
+  "targets_destroyed": 7,
+  "ticks_elapsed": 542,
+  "total_distance_traveled": 4019.6839657872433,
+  "total_jammed_agent_ticks": 51,
+  "total_missiles_fired": 28,
+  "total_targets": 8
+ },
+ "CONTESTED-4": {
+  "aaa_ammo_remaining": 48,
+  "aaa_bursts": 0,
+  "aaa_damage": 0,
+  "aaa_hits": 0,
+  "aaa_kills": 0,
+  "aaa_rounds": 0,
+  "agm84_hit_rate": 0.0,
+  "agm84_hits": 0,
+  "agm84_launches": 0,
+  "aircraft_losses_to_aaa": 0,
+  "awards_by_flare_readiness": {
+   "high": 13,
+   "medium": 2
+  },
+  "carrier_count": 0,
+  "carrier_recoveries": 0,
+  "ciws_attempts": 10,
+  "ciws_intercepts": 0,
+  "contributors_by_target": {
+   "AAA_01": [
+    "Jet_02"
+   ],
+   "Corvette_01": [
+    "Jet_01",
+    "Jet_04",
+    "Jet_06"
+   ],
+   "ETank_01": [
+    "Jet_01",
+    "Jet_05"
+   ],
+   "SAM_01": [
+    "Jet_02"
+   ],
+   "SAM_03": [
+    "Jet_03"
+   ],
+   "SAM_04": [
+    "Jet_06"
+   ],
+   "Target_01": [
+    "Jet_05"
+   ],
+   "Target_02": [
+    "Jet_06"
+   ],
+   "Target_03": [
+    "Jet_02"
+   ],
+   "Target_04": [
+    "Jet_03"
+   ],
+   "Target_05": [
+    "Jet_04"
+   ]
+  },
+  "corvette_count": 1,
+  "corvette_losses": 0,
+  "corvette_sam_launches": 8,
+  "deaths_by_guidance": {},
+  "deck_gun_hits": 0,
+  "flare_attempts": 5,
+  "flare_successes": 2,
+  "flares_remaining": {},
+  "jets_crashed": 0,
+  "jets_destroyed": 2,
+  "jets_returned_to_base": 4,
+  "jets_still_flying": 0,
+  "low_confidence_coverage_awards": 13,
+  "missile_decoyed": 2,
+  "missile_fuel_expired": 0,
+  "missile_hits": 43,
+  "missile_intercepted": 0,
+  "missile_launches": 45,
+  "missile_lost_lock": 0,
+  "missile_misses": 0,
+  "missile_outcomes_by_seeker": {
+   "AGM65": 14,
+   "SAM_IR": 9,
+   "SAM_RADAR": 22
+  },
+  "mission_aborted": true,
+  "negotiation_decline_reasons": {
+   "MANAGER_REJECTED": 14
+  },
+  "negotiation_event_count": 86,
+  "notch_attempts": 2,
+  "notch_completions": 0,
+  "notch_lock_breaks": 0,
+  "objective_outcomes": {
+   "OBJ_DESTROY_ALL": "PENDING",
+   "OBJ_RETURN_ALL": "COMPLETE"
+  },
+  "per_jet_distance_traveled": {
+   "Jet_01": 727.2929406637244,
+   "Jet_02": 961.7716417834582,
+   "Jet_03": 656.2788921510571,
+   "Jet_04": 751.560039410503,
+   "Jet_05": 869.6070327202939,
+   "Jet_06": 634.9273838981724
+  },
+  "per_jet_total_payload_remaining": {
+   "Jet_01": 6,
+   "Jet_02": 0,
+   "Jet_03": 0,
+   "Jet_04": 3,
+   "Jet_05": 0,
+   "Jet_06": 0
+  },
+  "per_weapon_type_missiles_fired": {
+   "AGM65": 14,
+   "JDAM": 18
+  },
+  "reservation_overkill_milli": 2000,
+  "solved": false,
+  "swarm_wiped_out": false,
+  "tank_ammo_remaining": 0,
+  "tank_distance_traveled": 24.999999999999975,
+  "tank_hits": 0,
+  "tank_kills_enemy": 0,
+  "tank_kills_friendly": 0,
+  "tank_losses_enemy": 1,
+  "tank_losses_friendly": 0,
+  "tank_rounds": 0,
+  "targets_destroyed": 6,
+  "ticks_elapsed": 253,
+  "total_distance_traveled": 4601.437930627209,
+  "total_jammed_agent_ticks": 31,
+  "total_missiles_fired": 32,
+  "total_targets": 10
+ },
+ "CONTESTED-5": {
+  "aaa_ammo_remaining": 0,
+  "aaa_bursts": 0,
+  "aaa_damage": 0,
+  "aaa_hits": 0,
+  "aaa_kills": 0,
+  "aaa_rounds": 0,
+  "agm84_hit_rate": 0.0,
+  "agm84_hits": 0,
+  "agm84_launches": 0,
+  "aircraft_losses_to_aaa": 0,
+  "awards_by_flare_readiness": {
+   "high": 17
+  },
+  "carrier_count": 0,
+  "carrier_recoveries": 0,
+  "ciws_attempts": 9,
+  "ciws_intercepts": 0,
+  "contributors_by_target": {
+   "Corvette_01": [
+    "Jet_02",
+    "Jet_03",
+    "Jet_05"
+   ],
+   "SAM_01": [
+    "Jet_01"
+   ],
+   "Target_01": [
+    "Jet_01",
+    "Jet_02",
+    "Jet_04"
+   ],
+   "Target_03": [
+    "Jet_05"
+   ],
+   "Target_04": [
+    "Jet_02",
+    "Jet_03",
+    "Jet_05"
+   ],
+   "Target_05": [
+    "Jet_01",
+    "Jet_04"
+   ],
+   "Target_06": [
+    "Jet_03"
+   ],
+   "Target_07": [
+    "Jet_02"
+   ]
+  },
+  "corvette_count": 1,
+  "corvette_losses": 0,
+  "corvette_sam_launches": 8,
+  "deaths_by_guidance": {},
+  "deck_gun_hits": 0,
+  "flare_attempts": 0,
+  "flare_successes": 0,
+  "flares_remaining": {},
+  "jets_crashed": 0,
+  "jets_destroyed": 1,
+  "jets_returned_to_base": 4,
+  "jets_still_flying": 0,
+  "low_confidence_coverage_awards": 15,
+  "missile_decoyed": 0,
+  "missile_fuel_expired": 0,
+  "missile_hits": 34,
+  "missile_intercepted": 0,
+  "missile_launches": 34,
+  "missile_lost_lock": 0,
+  "missile_misses": 0,
+  "missile_outcomes_by_seeker": {
+   "AGM65": 14,
+   "SAM_RADAR": 20
+  },
+  "mission_aborted": true,
+  "negotiation_decline_reasons": {
+   "MANAGER_REJECTED": 5
+  },
+  "negotiation_event_count": 77,
+  "notch_attempts": 0,
+  "notch_completions": 0,
+  "notch_lock_breaks": 0,
+  "objective_outcomes": {
+   "OBJ_DESTROY_ALL": "PENDING",
+   "OBJ_RETURN_ALL": "COMPLETE"
+  },
+  "per_jet_distance_traveled": {
+   "Jet_01": 577.1532350702881,
+   "Jet_02": 823.8907954197838,
+   "Jet_03": 568.0915629089849,
+   "Jet_04": 448.77670607147735,
+   "Jet_05": 976.829874981496
+  },
+  "per_jet_total_payload_remaining": {
+   "Jet_01": 0,
+   "Jet_02": 0,
+   "Jet_03": 5,
+   "Jet_04": 0,
+   "Jet_05": 0
+  },
+  "per_weapon_type_missiles_fired": {
+   "AGM65": 14,
+   "JDAM": 13
+  },
+  "reservation_overkill_milli": 2000,
+  "solved": false,
+  "swarm_wiped_out": false,
+  "tank_ammo_remaining": 24,
+  "tank_distance_traveled": 172.00000000000014,
+  "tank_hits": 0,
+  "tank_kills_enemy": 0,
+  "tank_kills_friendly": 0,
+  "tank_losses_enemy": 0,
+  "tank_losses_friendly": 0,
+  "tank_rounds": 0,
+  "targets_destroyed": 7,
+  "ticks_elapsed": 201,
+  "total_distance_traveled": 3394.74217445203,
+  "total_jammed_agent_ticks": 0,
+  "total_missiles_fired": 27,
+  "total_targets": 9
+ },
+ "NIGHTMARE-0": {
+  "aaa_ammo_remaining": 27,
+  "aaa_bursts": 23,
+  "aaa_damage": 6,
+  "aaa_hits": 6,
+  "aaa_kills": 0,
+  "aaa_rounds": 69,
+  "agm84_hit_rate": 0.0,
+  "agm84_hits": 0,
+  "agm84_launches": 0,
+  "aircraft_losses_to_aaa": 0,
+  "awards_by_flare_readiness": {
+   "low": 3,
+   "medium": 24
+  },
+  "carrier_count": 1,
+  "carrier_recoveries": 0,
+  "ciws_attempts": 0,
+  "ciws_intercepts": 0,
+  "contributors_by_target": {
+   "AAA_02": [
+    "Jet_01",
+    "Jet_02"
+   ],
+   "ETank_01": [
+    "Jet_06",
+    "Jet_09"
+   ],
+   "SAM_02": [
+    "Jet_07"
+   ],
+   "SAM_03": [
+    "Jet_07"
+   ],
+   "SAM_04": [
+    "Jet_09"
+   ],
+   "SAM_05": [
+    "Jet_06"
+   ],
+   "Target_01": [
+    "Jet_06",
+    "Jet_09"
+   ],
+   "Target_02": [
+    "Jet_01"
+   ],
+   "Target_05": [
+    "Jet_02",
+    "Jet_04",
+    "Jet_05",
+    "Jet_08"
+   ],
+   "Target_07": [
+    "Jet_02",
+    "Jet_03",
+    "Jet_05",
+    "Jet_08"
+   ],
+   "Target_09": [
+    "Jet_05"
+   ]
+  },
+  "corvette_count": 0,
+  "corvette_losses": 0,
+  "corvette_sam_launches": 0,
+  "deaths_by_guidance": {},
+  "deck_gun_hits": 0,
+  "flare_attempts": 10,
+  "flare_successes": 2,
+  "flares_remaining": {},
+  "jets_crashed": 0,
+  "jets_destroyed": 0,
+  "jets_returned_to_base": 9,
+  "jets_still_flying": 0,
+  "low_confidence_coverage_awards": 20,
+  "missile_decoyed": 2,
+  "missile_fuel_expired": 0,
+  "missile_hits": 72,
+  "missile_intercepted": 0,
+  "missile_launches": 75,
+  "missile_lost_lock": 1,
+  "missile_misses": 0,
+  "missile_outcomes_by_seeker": {
+   "AGM65": 15,
+   "SAM_IR": 24,
+   "SAM_RADAR": 36
+  },
+  "mission_aborted": true,
+  "negotiation_decline_reasons": {
+   "MANAGER_REJECTED": 13
+  },
+  "negotiation_event_count": 111,
+  "notch_attempts": 3,
+  "notch_completions": 1,
+  "notch_lock_breaks": 1,
+  "objective_outcomes": {
+   "OBJ_DESTROY_ALL": "PENDING",
+   "OBJ_RETURN_ALL": "COMPLETE"
+  },
+  "per_jet_distance_traveled": {
+   "Jet_01": 1470.6395428965843,
+   "Jet_02": 1102.1213653623072,
+   "Jet_03": 806.196826435287,
+   "Jet_04": 1435.6992413702417,
+   "Jet_05": 943.5267462107031,
+   "Jet_06": 1239.3663082602213,
+   "Jet_07": 1692.7191509402087,
+   "Jet_08": 1195.5899292159074,
+   "Jet_09": 1129.8029841859898
+  },
+  "per_jet_total_payload_remaining": {
+   "Jet_01": 0,
+   "Jet_02": 3,
+   "Jet_03": 7,
+   "Jet_04": 2,
+   "Jet_05": 0,
+   "Jet_06": 3,
+   "Jet_07": 2,
+   "Jet_08": 4,
+   "Jet_09": 2
+  },
+  "per_weapon_type_missiles_fired": {
+   "AGM65": 15,
+   "JDAM": 25
+  },
+  "reservation_overkill_milli": 3000,
+  "solved": false,
+  "swarm_wiped_out": false,
+  "tank_ammo_remaining": 24,
+  "tank_distance_traveled": 166.56705823228336,
+  "tank_hits": 0,
+  "tank_kills_enemy": 0,
+  "tank_kills_friendly": 0,
+  "tank_losses_enemy": 1,
+  "tank_losses_friendly": 0,
+  "tank_rounds": 0,
+  "targets_destroyed": 10,
+  "ticks_elapsed": 446,
+  "total_distance_traveled": 11015.66209487745,
+  "total_jammed_agent_ticks": 414,
+  "total_missiles_fired": 40,
+  "total_targets": 17
+ },
+ "NIGHTMARE-1": {
+  "aaa_ammo_remaining": 72,
+  "aaa_bursts": 8,
+  "aaa_damage": 3,
+  "aaa_hits": 3,
+  "aaa_kills": 0,
+  "aaa_rounds": 24,
+  "agm84_hit_rate": 0.0,
+  "agm84_hits": 0,
+  "agm84_launches": 2,
+  "aircraft_losses_to_aaa": 0,
+  "awards_by_flare_readiness": {
+   "low": 1,
+   "medium": 22
+  },
+  "carrier_count": 1,
+  "carrier_recoveries": 0,
+  "ciws_attempts": 19,
+  "ciws_intercepts": 1,
+  "contributors_by_target": {
+   "AAA_01": [
+    "Jet_04"
+   ],
+   "AAA_02": [
+    "Jet_05",
+    "Jet_07"
+   ],
+   "Corvette_01": [
+    "Jet_04",
+    "Jet_07",
+    "Jet_09"
+   ],
+   "Corvette_02": [
+    "Jet_01",
+    "Jet_06",
+    "Jet_10"
+   ],
+   "ETank_01": [
+    "Jet_04",
+    "Jet_07"
+   ],
+   "ETank_02": [
+    "Jet_05",
+    "Jet_07"
+   ],
+   "SAM_03": [
+    "Jet_10"
+   ],
+   "Target_01": [
+    "Jet_10"
+   ],
+   "Target_02": [
+    "Jet_02",
+    "Jet_03",
+    "Jet_06",
+    "Jet_08",
+    "Jet_10"
+   ],
+   "Target_06": [
+    "Jet_08"
+   ],
+   "Target_07": [
+    "Jet_02"
+   ]
+  },
+  "corvette_count": 2,
+  "corvette_losses": 0,
+  "corvette_sam_launches": 16,
+  "deaths_by_guidance": {
+   "RADAR": 2
+  },
+  "deck_gun_hits": 0,
+  "flare_attempts": 12,
+  "flare_successes": 3,
+  "flares_remaining": {},
+  "jets_crashed": 0,
+  "jets_destroyed": 4,
+  "jets_returned_to_base": 6,
+  "jets_still_flying": 0,
+  "low_confidence_coverage_awards": 15,
+  "missile_decoyed": 3,
+  "missile_fuel_expired": 0,
+  "missile_hits": 94,
+  "missile_intercepted": 1,
+  "missile_launches": 99,
+  "missile_lost_lock": 0,
+  "missile_misses": 1,
+  "missile_outcomes_by_seeker": {
+   "AGM65": 21,
+   "AGM84": 2,
+   "SAM_IR": 24,
+   "SAM_RADAR": 52
+  },
+  "mission_aborted": true,
+  "negotiation_decline_reasons": {
+   "MANAGER_REJECTED": 14
+  },
+  "negotiation_event_count": 107,
+  "notch_attempts": 11,
+  "notch_completions": 0,
+  "notch_lock_breaks": 0,
+  "objective_outcomes": {
+   "OBJ_DESTROY_ALL": "PENDING",
+   "OBJ_RETURN_ALL": "COMPLETE"
+  },
+  "per_jet_distance_traveled": {
+   "Jet_01": 312.6959011552014,
+   "Jet_02": 548.0527563530268,
+   "Jet_03": 207.8824890562206,
+   "Jet_04": 855.5650618781722,
+   "Jet_05": 531.2671867754666,
+   "Jet_06": 266.97021554458536,
+   "Jet_07": 819.1884145908047,
+   "Jet_08": 581.2898665871827,
+   "Jet_09": 164.85497286645025,
+   "Jet_10": 826.2438473462207
+  },
+  "per_jet_total_payload_remaining": {
+   "Jet_01": 6,
+   "Jet_02": 0,
+   "Jet_03": 8,
+   "Jet_04": 0,
+   "Jet_05": 0,
+   "Jet_06": 7,
+   "Jet_07": 0,
+   "Jet_08": 0,
+   "Jet_09": 7,
+   "Jet_10": 0
+  },
+  "per_weapon_type_missiles_fired": {
+   "AGM65": 21,
+   "AGM84": 2,
+   "GUN_POD": 5,
+   "JDAM": 10
+  },
+  "reservation_overkill_milli": 5100,
+  "solved": false,
+  "swarm_wiped_out": false,
+  "tank_ammo_remaining": 24,
+  "tank_distance_traveled": 38.999999999999986,
+  "tank_hits": 0,
+  "tank_kills_enemy": 0,
+  "tank_kills_friendly": 0,
+  "tank_losses_enemy": 1,
+  "tank_losses_friendly": 0,
+  "tank_rounds": 0,
+  "targets_destroyed": 7,
+  "ticks_elapsed": 179,
+  "total_distance_traveled": 5114.010712153331,
+  "total_jammed_agent_ticks": 78,
+  "total_missiles_fired": 38,
+  "total_targets": 14
+ },
+ "NIGHTMARE-2": {
+  "aaa_ammo_remaining": 45,
+  "aaa_bursts": 1,
+  "aaa_damage": 0,
+  "aaa_hits": 0,
+  "aaa_kills": 0,
+  "aaa_rounds": 3,
+  "agm84_hit_rate": 0.0,
+  "agm84_hits": 0,
+  "agm84_launches": 0,
+  "aircraft_losses_to_aaa": 0,
+  "awards_by_flare_readiness": {
+   "low": 5,
+   "medium": 19
+  },
+  "carrier_count": 0,
+  "carrier_recoveries": 0,
+  "ciws_attempts": 0,
+  "ciws_intercepts": 0,
+  "contributors_by_target": {
+   "AAA_01": [
+    "Jet_08"
+   ],
+   "ETank_01": [
+    "Jet_01",
+    "Jet_04"
+   ],
+   "SAM_01": [
+    "Jet_05"
+   ],
+   "SAM_02": [
+    "Jet_07"
+   ],
+   "SAM_03": [
+    "Jet_03"
+   ],
+   "Target_01": [
+    "Jet_04"
+   ],
+   "Target_02": [
+    "Jet_06",
+    "Jet_09"
+   ],
+   "Target_03": [
+    "Jet_07",
+    "Jet_09"
+   ],
+   "Target_04": [
+    "Jet_04",
+    "Jet_07"
+   ],
+   "Target_06": [
+    "Jet_01",
+    "Jet_03"
+   ],
+   "Target_07": [
+    "Jet_06",
+    "Jet_09"
+   ],
+   "Target_08": [
+    "Jet_03",
+    "Jet_05",
+    "Jet_08"
+   ],
+   "Target_09": [
+    "Jet_03",
+    "Jet_06"
+   ],
+   "Target_10": [
+    "Jet_02"
+   ]
+  },
+  "corvette_count": 0,
+  "corvette_losses": 0,
+  "corvette_sam_launches": 0,
+  "deaths_by_guidance": {},
+  "deck_gun_hits": 0,
+  "flare_attempts": 12,
+  "flare_successes": 3,
+  "flares_remaining": {},
+  "jets_crashed": 0,
+  "jets_destroyed": 0,
+  "jets_returned_to_base": 9,
+  "jets_still_flying": 0,
+  "low_confidence_coverage_awards": 21,
+  "missile_decoyed": 3,
+  "missile_fuel_expired": 0,
+  "missile_hits": 44,
+  "missile_intercepted": 0,
+  "missile_launches": 49,
+  "missile_lost_lock": 2,
+  "missile_misses": 0,
+  "missile_outcomes_by_seeker": {
+   "AGM65": 14,
+   "SAM_IR": 20,
+   "SAM_RADAR": 15
+  },
+  "mission_aborted": true,
+  "negotiation_decline_reasons": {
+   "MANAGER_REJECTED": 15
+  },
+  "negotiation_event_count": 118,
+  "notch_attempts": 0,
+  "notch_completions": 0,
+  "notch_lock_breaks": 0,
+  "objective_outcomes": {
+   "OBJ_DESTROY_ALL": "PENDING",
+   "OBJ_RETURN_ALL": "COMPLETE"
+  },
+  "per_jet_distance_traveled": {
+   "Jet_01": 1476.025298939322,
+   "Jet_02": 772.69085000016,
+   "Jet_03": 751.3999699411714,
+   "Jet_04": 1369.3145387135294,
+   "Jet_05": 518.67502613349,
+   "Jet_06": 726.2627497718037,
+   "Jet_07": 1031.271324030911,
+   "Jet_08": 551.5535893477276,
+   "Jet_09": 721.6373828084916
+  },
+  "per_jet_total_payload_remaining": {
+   "Jet_01": 1,
+   "Jet_02": 0,
+   "Jet_03": 0,
+   "Jet_04": 3,
+   "Jet_05": 0,
+   "Jet_06": 0,
+   "Jet_07": 5,
+   "Jet_08": 0,
+   "Jet_09": 0
+  },
+  "per_weapon_type_missiles_fired": {
+   "AGM65": 14,
+   "JDAM": 40
+  },
+  "reservation_overkill_milli": 4000,
+  "solved": false,
+  "swarm_wiped_out": false,
+  "tank_ammo_remaining": 0,
+  "tank_distance_traveled": 20.00000000000006,
+  "tank_hits": 0,
+  "tank_kills_enemy": 0,
+  "tank_kills_friendly": 0,
+  "tank_losses_enemy": 1,
+  "tank_losses_friendly": 0,
+  "tank_rounds": 0,
+  "targets_destroyed": 11,
+  "ticks_elapsed": 524,
+  "total_distance_traveled": 7918.830729686607,
+  "total_jammed_agent_ticks": 269,
+  "total_missiles_fired": 54,
+  "total_targets": 15
+ },
+ "NIGHTMARE-3": {
+  "aaa_ammo_remaining": 42,
+  "aaa_bursts": 2,
+  "aaa_damage": 1,
+  "aaa_hits": 1,
+  "aaa_kills": 0,
+  "aaa_rounds": 6,
+  "agm84_hit_rate": 0.0,
+  "agm84_hits": 0,
+  "agm84_launches": 0,
+  "aircraft_losses_to_aaa": 0,
+  "awards_by_flare_readiness": {
+   "low": 1,
+   "medium": 30
+  },
+  "carrier_count": 0,
+  "carrier_recoveries": 0,
+  "ciws_attempts": 0,
+  "ciws_intercepts": 0,
+  "contributors_by_target": {
+   "AAA_01": [
+    "Jet_03"
+   ],
+   "ETank_01": [
+    "Jet_02",
+    "Jet_05"
+   ],
+   "ETank_02": [
+    "Jet_01",
+    "Jet_06",
+    "Jet_09"
+   ],
+   "SAM_01": [
+    "Jet_05"
+   ],
+   "SAM_02": [
+    "Jet_09"
+   ],
+   "SAM_03": [
+    "Jet_06"
+   ],
+   "SAM_04": [
+    "Jet_07"
+   ],
+   "Target_01": [
+    "Jet_02",
+    "Jet_03",
+    "Jet_06",
+    "Jet_09"
+   ],
+   "Target_02": [
+    "Jet_07"
+   ],
+   "Target_03": [
+    "Jet_04",
+    "Jet_07"
+   ],
+   "Target_04": [
+    "Jet_01",
+    "Jet_04",
+    "Jet_05",
+    "Jet_08"
+   ],
+   "Target_05": [
+    "Jet_08"
+   ],
+   "Target_06": [
+    "Jet_04",
+    "Jet_07"
+   ],
+   "Target_07": [
+    "Jet_01",
+    "Jet_05",
+    "Jet_07"
+   ]
+  },
+  "corvette_count": 0,
+  "corvette_losses": 0,
+  "corvette_sam_launches": 0,
+  "deaths_by_guidance": {},
+  "deck_gun_hits": 0,
+  "flare_attempts": 8,
+  "flare_successes": 1,
+  "flares_remaining": {},
+  "jets_crashed": 0,
+  "jets_destroyed": 0,
+  "jets_returned_to_base": 9,
+  "jets_still_flying": 0,
+  "low_confidence_coverage_awards": 29,
+  "missile_decoyed": 1,
+  "missile_fuel_expired": 0,
+  "missile_hits": 73,
+  "missile_intercepted": 0,
+  "missile_launches": 74,
+  "missile_lost_lock": 0,
+  "missile_misses": 0,
+  "missile_outcomes_by_seeker": {
+   "AGM65": 32,
+   "SAM_IR": 18,
+   "SAM_RADAR": 24
+  },
+  "mission_aborted": false,
+  "negotiation_decline_reasons": {
+   "MANAGER_REJECTED": 23
+  },
+  "negotiation_event_count": 167,
+  "notch_attempts": 2,
+  "notch_completions": 0,
+  "notch_lock_breaks": 0,
+  "objective_outcomes": {
+   "OBJ_DESTROY_ALL": "COMPLETE",
+   "OBJ_RETURN_ALL": "COMPLETE"
+  },
+  "per_jet_distance_traveled": {
+   "Jet_01": 1288.8785575432917,
+   "Jet_02": 824.7196066162186,
+   "Jet_03": 677.585822712431,
+   "Jet_04": 1321.270075339392,
+   "Jet_05": 1063.091285802553,
+   "Jet_06": 742.9079870271826,
+   "Jet_07": 1265.4653666100683,
+   "Jet_08": 804.6474181179233,
+   "Jet_09": 701.3999211423387
+  },
+  "per_jet_total_payload_remaining": {
+   "Jet_01": 2,
+   "Jet_02": 0,
+   "Jet_03": 0,
+   "Jet_04": 1,
+   "Jet_05": 0,
+   "Jet_06": 0,
+   "Jet_07": 0,
+   "Jet_08": 0,
+   "Jet_09": 0
+  },
+  "per_weapon_type_missiles_fired": {
+   "AGM65": 32,
+   "JDAM": 28
+  },
+  "reservation_overkill_milli": 5000,
+  "solved": true,
+  "swarm_wiped_out": false,
+  "tank_ammo_remaining": 0,
+  "tank_distance_traveled": 57.99999999999989,
+  "tank_hits": 0,
+  "tank_kills_enemy": 0,
+  "tank_kills_friendly": 0,
+  "tank_losses_enemy": 2,
+  "tank_losses_friendly": 0,
+  "tank_rounds": 0,
+  "targets_destroyed": 12,
+  "ticks_elapsed": 449,
+  "total_distance_traveled": 8689.966040911399,
+  "total_jammed_agent_ticks": 199,
+  "total_missiles_fired": 60,
+  "total_targets": 12
+ },
+ "NIGHTMARE-4": {
+  "aaa_ammo_remaining": 96,
+  "aaa_bursts": 0,
+  "aaa_damage": 0,
+  "aaa_hits": 0,
+  "aaa_kills": 0,
+  "aaa_rounds": 0,
+  "agm84_hit_rate": 0.0,
+  "agm84_hits": 0,
+  "agm84_launches": 0,
+  "aircraft_losses_to_aaa": 0,
+  "awards_by_flare_readiness": {
+   "low": 3,
+   "medium": 17
+  },
+  "carrier_count": 1,
+  "carrier_recoveries": 0,
+  "ciws_attempts": 10,
+  "ciws_intercepts": 0,
+  "contributors_by_target": {
+   "AAA_02": [
+    "Jet_01",
+    "Jet_07"
+   ],
+   "Corvette_01": [
+    "Jet_02",
+    "Jet_04",
+    "Jet_05"
+   ],
+   "ETank_01": [
+    "Jet_01",
+    "Jet_04"
+   ],
+   "SAM_03": [
+    "Jet_01"
+   ],
+   "SAM_04": [
+    "Jet_03"
+   ],
+   "Target_01": [
+    "Jet_01",
+    "Jet_04"
+   ],
+   "Target_02": [
+    "Jet_02",
+    "Jet_03",
+    "Jet_04"
+   ],
+   "Target_03": [
+    "Jet_05"
+   ],
+   "Target_05": [
+    "Jet_03",
+    "Jet_05",
+    "Jet_06"
+   ],
+   "Target_06": [
+    "Jet_04",
+    "Jet_06"
+   ]
+  },
+  "corvette_count": 1,
+  "corvette_losses": 1,
+  "corvette_sam_launches": 8,
+  "deaths_by_guidance": {
+   "INFRARED": 1
+  },
+  "deck_gun_hits": 0,
+  "flare_attempts": 22,
+  "flare_successes": 2,
+  "flares_remaining": {},
+  "jets_crashed": 0,
+  "jets_destroyed": 2,
+  "jets_returned_to_base": 5,
+  "jets_still_flying": 0,
+  "low_confidence_coverage_awards": 18,
+  "missile_decoyed": 2,
+  "missile_fuel_expired": 0,
+  "missile_hits": 89,
+  "missile_intercepted": 0,
+  "missile_launches": 92,
+  "missile_lost_lock": 1,
+  "missile_misses": 0,
+  "missile_outcomes_by_seeker": {
+   "AGM65": 22,
+   "SAM_IR": 36,
+   "SAM_RADAR": 34
+  },
+  "mission_aborted": true,
+  "negotiation_decline_reasons": {
+   "MANAGER_REJECTED": 12
+  },
+  "negotiation_event_count": 102,
+  "notch_attempts": 3,
+  "notch_completions": 1,
+  "notch_lock_breaks": 1,
+  "objective_outcomes": {
+   "OBJ_DESTROY_ALL": "PENDING",
+   "OBJ_RETURN_ALL": "COMPLETE"
+  },
+  "per_jet_distance_traveled": {
+   "Jet_01": 1504.7238631471755,
+   "Jet_02": 749.0884284295488,
+   "Jet_03": 639.4041342238413,
+   "Jet_04": 1481.339529480271,
+   "Jet_05": 1056.030296120579,
+   "Jet_06": 720.79933917692,
+   "Jet_07": 242.95732090388412
+  },
+  "per_jet_total_payload_remaining": {
+   "Jet_01": 2,
+   "Jet_02": 1,
+   "Jet_03": 0,
+   "Jet_04": 0,
+   "Jet_05": 0,
+   "Jet_06": 0,
+   "Jet_07": 8
+  },
+  "per_weapon_type_missiles_fired": {
+   "AGM65": 22,
+   "JDAM": 18
+  },
+  "reservation_overkill_milli": 4000,
+  "solved": false,
+  "swarm_wiped_out": false,
+  "tank_ammo_remaining": 24,
+  "tank_distance_traveled": 227.0,
+  "tank_hits": 0,
+  "tank_kills_enemy": 0,
+  "tank_kills_friendly": 0,
+  "tank_losses_enemy": 1,
+  "tank_losses_friendly": 0,
+  "tank_rounds": 0,
+  "targets_destroyed": 7,
+  "ticks_elapsed": 521,
+  "total_distance_traveled": 6394.342911482219,
+  "total_jammed_agent_ticks": 107,
+  "total_missiles_fired": 40,
+  "total_targets": 15
+ },
+ "NIGHTMARE-5": {
+  "aaa_ammo_remaining": 0,
+  "aaa_bursts": 0,
+  "aaa_damage": 0,
+  "aaa_hits": 0,
+  "aaa_kills": 0,
+  "aaa_rounds": 0,
+  "agm84_hit_rate": 0.0,
+  "agm84_hits": 0,
+  "agm84_launches": 0,
+  "aircraft_losses_to_aaa": 0,
+  "awards_by_flare_readiness": {
+   "low": 2,
+   "medium": 12
+  },
+  "carrier_count": 1,
+  "carrier_recoveries": 0,
+  "ciws_attempts": 10,
+  "ciws_intercepts": 0,
+  "contributors_by_target": {
+   "Corvette_01": [
+    "Jet_02",
+    "Jet_04",
+    "Jet_05"
+   ],
+   "SAM_01": [
+    "Jet_06"
+   ],
+   "SAM_02": [
+    "Jet_06"
+   ],
+   "SAM_03": [
+    "Jet_03"
+   ],
+   "Target_01": [
+    "Jet_06"
+   ],
+   "Target_02": [
+    "Jet_03",
+    "Jet_05"
+   ],
+   "Target_06": [
+    "Jet_01",
+    "Jet_04"
+   ],
+   "Target_07": [
+    "Jet_01",
+    "Jet_03"
+   ]
+  },
+  "corvette_count": 1,
+  "corvette_losses": 1,
+  "corvette_sam_launches": 8,
+  "deaths_by_guidance": {
+   "INFRARED": 1
+  },
+  "deck_gun_hits": 0,
+  "flare_attempts": 10,
+  "flare_successes": 1,
+  "flares_remaining": {},
+  "jets_crashed": 0,
+  "jets_destroyed": 2,
+  "jets_returned_to_base": 4,
+  "jets_still_flying": 0,
+  "low_confidence_coverage_awards": 10,
+  "missile_decoyed": 1,
+  "missile_fuel_expired": 0,
+  "missile_hits": 55,
+  "missile_intercepted": 0,
+  "missile_launches": 57,
+  "missile_lost_lock": 1,
+  "missile_misses": 0,
+  "missile_outcomes_by_seeker": {
+   "AGM65": 16,
+   "SAM_IR": 18,
+   "SAM_RADAR": 23
+  },
+  "mission_aborted": true,
+  "negotiation_decline_reasons": {
+   "MANAGER_REJECTED": 4
+  },
+  "negotiation_event_count": 50,
+  "notch_attempts": 3,
+  "notch_completions": 0,
+  "notch_lock_breaks": 0,
+  "objective_outcomes": {
+   "OBJ_DESTROY_ALL": "PENDING",
+   "OBJ_RETURN_ALL": "COMPLETE"
+  },
+  "per_jet_distance_traveled": {
+   "Jet_01": 442.0704305284024,
+   "Jet_02": 174.70291389940962,
+   "Jet_03": 770.2655034916878,
+   "Jet_04": 394.67854495889424,
+   "Jet_05": 453.17574640172273,
+   "Jet_06": 733.3579845322449
+  },
+  "per_jet_total_payload_remaining": {
+   "Jet_01": 0,
+   "Jet_02": 9,
+   "Jet_03": 0,
+   "Jet_04": 0,
+   "Jet_05": 6,
+   "Jet_06": 0
+  },
+  "per_weapon_type_missiles_fired": {
+   "AGM65": 16,
+   "JDAM": 11
+  },
+  "reservation_overkill_milli": 2000,
+  "solved": false,
+  "swarm_wiped_out": false,
+  "tank_ammo_remaining": 48,
+  "tank_distance_traveled": 160.80134661099856,
+  "tank_hits": 0,
+  "tank_kills_enemy": 0,
+  "tank_kills_friendly": 0,
+  "tank_losses_enemy": 0,
+  "tank_losses_friendly": 0,
+  "tank_rounds": 0,
+  "targets_destroyed": 6,
+  "ticks_elapsed": 158,
+  "total_distance_traveled": 2968.2511238123616,
+  "total_jammed_agent_ticks": 87,
+  "total_missiles_fired": 27,
+  "total_targets": 11
+ },
+ "STANDARD-0": {
+  "aaa_ammo_remaining": 42,
+  "aaa_bursts": 2,
+  "aaa_damage": 0,
+  "aaa_hits": 0,
+  "aaa_kills": 0,
+  "aaa_rounds": 6,
+  "agm84_hit_rate": 0.0,
+  "agm84_hits": 0,
+  "agm84_launches": 0,
+  "aircraft_losses_to_aaa": 0,
+  "awards_by_flare_readiness": {
+   "high": 8
+  },
+  "carrier_count": 0,
+  "carrier_recoveries": 0,
+  "ciws_attempts": 0,
+  "ciws_intercepts": 0,
+  "contributors_by_target": {
+   "AAA_01": [
+    "Jet_01"
+   ],
+   "SAM_01": [
+    "Jet_02"
+   ],
+   "SAM_02": [
+    "Jet_02"
+   ],
+   "Target_01": [
+    "Jet_03"
+   ],
+   "Target_02": [
+    "Jet_01"
+   ],
+   "Target_03": [
+    "Jet_03"
+   ],
+   "Target_04": [
+    "Jet_01",
+    "Jet_02"
+   ]
+  },
+  "corvette_count": 0,
+  "corvette_losses": 0,
+  "corvette_sam_launches": 0,
+  "deaths_by_guidance": {},
+  "deck_gun_hits": 0,
+  "flare_attempts": 0,
+  "flare_successes": 0,
+  "flares_remaining": {},
+  "jets_crashed": 0,
+  "jets_destroyed": 0,
+  "jets_returned_to_base": 3,
+  "jets_still_flying": 0,
+  "low_confidence_coverage_awards": 8,
+  "missile_decoyed": 0,
+  "missile_fuel_expired": 0,
+  "missile_hits": 14,
+  "missile_intercepted": 0,
+  "missile_launches": 14,
+  "missile_lost_lock": 0,
+  "missile_misses": 0,
+  "missile_outcomes_by_seeker": {
+   "AGM65": 8,
+   "SAM_RADAR": 6
+  },
+  "mission_aborted": false,
+  "negotiation_decline_reasons": {
+   "MANAGER_REJECTED": 1
+  },
+  "negotiation_event_count": 30,
+  "notch_attempts": 0,
+  "notch_completions": 0,
+  "notch_lock_breaks": 0,
+  "objective_outcomes": {
+   "OBJ_DESTROY_ALL": "COMPLETE",
+   "OBJ_RETURN_ALL": "COMPLETE"
+  },
+  "per_jet_distance_traveled": {
+   "Jet_01": 756.0097686827364,
+   "Jet_02": 571.0172628138658,
+   "Jet_03": 707.0913401655253
+  },
+  "per_jet_total_payload_remaining": {
+   "Jet_01": 1,
+   "Jet_02": 0,
+   "Jet_03": 5
+  },
+  "per_weapon_type_missiles_fired": {
+   "AGM65": 8,
+   "JDAM": 7
+  },
+  "reservation_overkill_milli": 0,
+  "solved": true,
+  "swarm_wiped_out": false,
+  "tank_ammo_remaining": 0,
+  "tank_distance_traveled": 0,
+  "tank_hits": 0,
+  "tank_kills_enemy": 0,
+  "tank_kills_friendly": 0,
+  "tank_losses_enemy": 0,
+  "tank_losses_friendly": 0,
+  "tank_rounds": 0,
+  "targets_destroyed": 7,
+  "ticks_elapsed": 239,
+  "total_distance_traveled": 2034.1183716621276,
+  "total_jammed_agent_ticks": 34,
+  "total_missiles_fired": 15,
+  "total_targets": 7
+ },
+ "STANDARD-1": {
+  "aaa_ammo_remaining": 45,
+  "aaa_bursts": 1,
+  "aaa_damage": 0,
+  "aaa_hits": 0,
+  "aaa_kills": 0,
+  "aaa_rounds": 3,
+  "agm84_hit_rate": 0.0,
+  "agm84_hits": 0,
+  "agm84_launches": 0,
+  "aircraft_losses_to_aaa": 0,
+  "awards_by_flare_readiness": {
+   "high": 6
+  },
+  "carrier_count": 0,
+  "carrier_recoveries": 0,
+  "ciws_attempts": 0,
+  "ciws_intercepts": 0,
+  "contributors_by_target": {
+   "AAA_01": [
+    "Jet_03"
+   ],
+   "SAM_01": [
+    "Jet_02"
+   ],
+   "SAM_02": [
+    "Jet_01"
+   ],
+   "Target_01": [
+    "Jet_01"
+   ],
+   "Target_02": [
+    "Jet_02"
+   ],
+   "Target_03": [
+    "Jet_02"
+   ]
+  },
+  "corvette_count": 0,
+  "corvette_losses": 0,
+  "corvette_sam_launches": 0,
+  "deaths_by_guidance": {},
+  "deck_gun_hits": 0,
+  "flare_attempts": 0,
+  "flare_successes": 0,
+  "flares_remaining": {},
+  "jets_crashed": 0,
+  "jets_destroyed": 0,
+  "jets_returned_to_base": 3,
+  "jets_still_flying": 0,
+  "low_confidence_coverage_awards": 6,
+  "missile_decoyed": 0,
+  "missile_fuel_expired": 0,
+  "missile_hits": 13,
+  "missile_intercepted": 0,
+  "missile_launches": 14,
+  "missile_lost_lock": 1,
+  "missile_misses": 0,
+  "missile_outcomes_by_seeker": {
+   "AGM65": 6,
+   "SAM_RADAR": 8
+  },
+  "mission_aborted": false,
+  "negotiation_decline_reasons": {
+   "MANAGER_REJECTED": 2
+  },
+  "negotiation_event_count": 22,
+  "notch_attempts": 0,
+  "notch_completions": 0,
+  "notch_lock_breaks": 0,
+  "objective_outcomes": {
+   "OBJ_DESTROY_ALL": "COMPLETE",
+   "OBJ_RETURN_ALL": "COMPLETE"
+  },
+  "per_jet_distance_traveled": {
+   "Jet_01": 681.0110803413938,
+   "Jet_02": 610.6381412759306,
+   "Jet_03": 450.0558945379446
+  },
+  "per_jet_total_payload_remaining": {
+   "Jet_01": 3,
+   "Jet_02": 0,
+   "Jet_03": 8
+  },
+  "per_weapon_type_missiles_fired": {
+   "AGM65": 6,
+   "JDAM": 4
+  },
+  "reservation_overkill_milli": 0,
+  "solved": true,
+  "swarm_wiped_out": false,
+  "tank_ammo_remaining": 0,
+  "tank_distance_traveled": 0,
+  "tank_hits": 0,
+  "tank_kills_enemy": 0,
+  "tank_kills_friendly": 0,
+  "tank_losses_enemy": 0,
+  "tank_losses_friendly": 0,
+  "tank_rounds": 0,
+  "targets_destroyed": 6,
+  "ticks_elapsed": 151,
+  "total_distance_traveled": 1741.705116155269,
+  "total_jammed_agent_ticks": 17,
+  "total_missiles_fired": 10,
+  "total_targets": 6
+ },
+ "STANDARD-2": {
+  "aaa_ammo_remaining": 39,
+  "aaa_bursts": 3,
+  "aaa_damage": 2,
+  "aaa_hits": 2,
+  "aaa_kills": 0,
+  "aaa_rounds": 9,
+  "agm84_hit_rate": 0.0,
+  "agm84_hits": 0,
+  "agm84_launches": 0,
+  "aircraft_losses_to_aaa": 0,
+  "awards_by_flare_readiness": {
+   "high": 9
+  },
+  "carrier_count": 0,
+  "carrier_recoveries": 0,
+  "ciws_attempts": 0,
+  "ciws_intercepts": 0,
+  "contributors_by_target": {
+   "AAA_01": [
+    "Jet_02",
+    "Jet_03"
+   ],
+   "SAM_01": [
+    "Jet_02"
+   ],
+   "Target_01": [
+    "Jet_01"
+   ],
+   "Target_02": [
+    "Jet_02"
+   ],
+   "Target_03": [
+    "Jet_03"
+   ],
+   "Target_04": [
+    "Jet_02",
+    "Jet_03"
+   ]
+  },
+  "corvette_count": 0,
+  "corvette_losses": 0,
+  "corvette_sam_launches": 0,
+  "deaths_by_guidance": {
+   "RADAR": 1
+  },
+  "deck_gun_hits": 0,
+  "flare_attempts": 0,
+  "flare_successes": 0,
+  "flares_remaining": {},
+  "jets_crashed": 0,
+  "jets_destroyed": 1,
+  "jets_returned_to_base": 2,
+  "jets_still_flying": 0,
+  "low_confidence_coverage_awards": 9,
+  "missile_decoyed": 0,
+  "missile_fuel_expired": 0,
+  "missile_hits": 13,
+  "missile_intercepted": 0,
+  "missile_launches": 14,
+  "missile_lost_lock": 1,
+  "missile_misses": 0,
+  "missile_outcomes_by_seeker": {
+   "AGM65": 4,
+   "SAM_RADAR": 10
+  },
+  "mission_aborted": false,
+  "negotiation_decline_reasons": {
+   "MANAGER_REJECTED": 2
+  },
+  "negotiation_event_count": 37,
+  "notch_attempts": 6,
+  "notch_completions": 0,
+  "notch_lock_breaks": 0,
+  "objective_outcomes": {
+   "OBJ_DESTROY_ALL": "COMPLETE",
+   "OBJ_RETURN_ALL": "COMPLETE"
+  },
+  "per_jet_distance_traveled": {
+   "Jet_01": 473.7528087495199,
+   "Jet_02": 843.6874142373731,
+   "Jet_03": 473.79113704029214
+  },
+  "per_jet_total_payload_remaining": {
+   "Jet_01": 8,
+   "Jet_02": 2,
+   "Jet_03": 0
+  },
+  "per_weapon_type_missiles_fired": {
+   "AGM65": 4,
+   "JDAM": 7
+  },
+  "reservation_overkill_milli": 0,
+  "solved": true,
+  "swarm_wiped_out": false,
+  "tank_ammo_remaining": 0,
+  "tank_distance_traveled": 0,
+  "tank_hits": 0,
+  "tank_kills_enemy": 0,
+  "tank_kills_friendly": 0,
+  "tank_losses_enemy": 0,
+  "tank_losses_friendly": 0,
+  "tank_rounds": 0,
+  "targets_destroyed": 6,
+  "ticks_elapsed": 206,
+  "total_distance_traveled": 1791.231360027185,
+  "total_jammed_agent_ticks": 14,
+  "total_missiles_fired": 11,
+  "total_targets": 6
+ },
+ "STANDARD-3": {
+  "aaa_ammo_remaining": 39,
+  "aaa_bursts": 3,
+  "aaa_damage": 2,
+  "aaa_hits": 2,
+  "aaa_kills": 0,
+  "aaa_rounds": 9,
+  "agm84_hit_rate": 0.0,
+  "agm84_hits": 0,
+  "agm84_launches": 0,
+  "aircraft_losses_to_aaa": 0,
+  "awards_by_flare_readiness": {
+   "high": 7
+  },
+  "carrier_count": 0,
+  "carrier_recoveries": 0,
+  "ciws_attempts": 0,
+  "ciws_intercepts": 0,
+  "contributors_by_target": {
+   "AAA_01": [
+    "Jet_01"
+   ],
+   "SAM_01": [
+    "Jet_03"
+   ],
+   "Target_01": [
+    "Jet_01"
+   ],
+   "Target_02": [
+    "Jet_02"
+   ],
+   "Target_03": [
+    "Jet_02",
+    "Jet_03"
+   ]
+  },
+  "corvette_count": 0,
+  "corvette_losses": 0,
+  "corvette_sam_launches": 0,
+  "deaths_by_guidance": {},
+  "deck_gun_hits": 0,
+  "flare_attempts": 0,
+  "flare_successes": 0,
+  "flares_remaining": {},
+  "jets_crashed": 0,
+  "jets_destroyed": 0,
+  "jets_returned_to_base": 3,
+  "jets_still_flying": 0,
+  "low_confidence_coverage_awards": 5,
+  "missile_decoyed": 0,
+  "missile_fuel_expired": 0,
+  "missile_hits": 17,
+  "missile_intercepted": 0,
+  "missile_launches": 17,
+  "missile_lost_lock": 0,
+  "missile_misses": 0,
+  "missile_outcomes_by_seeker": {
+   "AGM65": 5,
+   "SAM_RADAR": 12
+  },
+  "mission_aborted": false,
+  "negotiation_decline_reasons": {
+   "MANAGER_REJECTED": 2
+  },
+  "negotiation_event_count": 25,
+  "notch_attempts": 1,
+  "notch_completions": 0,
+  "notch_lock_breaks": 0,
+  "objective_outcomes": {
+   "OBJ_DESTROY_ALL": "COMPLETE",
+   "OBJ_RETURN_ALL": "COMPLETE"
+  },
+  "per_jet_distance_traveled": {
+   "Jet_01": 474.84553234495775,
+   "Jet_02": 778.361934495069,
+   "Jet_03": 521.1621584363203
+  },
+  "per_jet_total_payload_remaining": {
+   "Jet_01": 0,
+   "Jet_02": 2,
+   "Jet_03": 8
+  },
+  "per_weapon_type_missiles_fired": {
+   "AGM65": 5,
+   "JDAM": 6
+  },
+  "reservation_overkill_milli": 1000,
+  "solved": true,
+  "swarm_wiped_out": false,
+  "tank_ammo_remaining": 0,
+  "tank_distance_traveled": 0,
+  "tank_hits": 0,
+  "tank_kills_enemy": 0,
+  "tank_kills_friendly": 0,
+  "tank_losses_enemy": 0,
+  "tank_losses_friendly": 0,
+  "tank_rounds": 0,
+  "targets_destroyed": 5,
+  "ticks_elapsed": 176,
+  "total_distance_traveled": 1774.369625276347,
+  "total_jammed_agent_ticks": 24,
+  "total_missiles_fired": 11,
+  "total_targets": 5
+ },
+ "STANDARD-4": {
+  "aaa_ammo_remaining": 39,
+  "aaa_bursts": 3,
+  "aaa_damage": 1,
+  "aaa_hits": 1,
+  "aaa_kills": 0,
+  "aaa_rounds": 9,
+  "agm84_hit_rate": 0.0,
+  "agm84_hits": 0,
+  "agm84_launches": 0,
+  "aircraft_losses_to_aaa": 0,
+  "awards_by_flare_readiness": {
+   "high": 6
+  },
+  "carrier_count": 0,
+  "carrier_recoveries": 0,
+  "ciws_attempts": 0,
+  "ciws_intercepts": 0,
+  "contributors_by_target": {
+   "AAA_01": [
+    "Jet_02"
+   ],
+   "SAM_01": [
+    "Jet_02"
+   ],
+   "Target_01": [
+    "Jet_01"
+   ],
+   "Target_02": [
+    "Jet_03"
+   ],
+   "Target_03": [
+    "Jet_01",
+    "Jet_03"
+   ]
+  },
+  "corvette_count": 0,
+  "corvette_losses": 0,
+  "corvette_sam_launches": 0,
+  "deaths_by_guidance": {},
+  "deck_gun_hits": 0,
+  "flare_attempts": 0,
+  "flare_successes": 0,
+  "flares_remaining": {},
+  "jets_crashed": 0,
+  "jets_destroyed": 0,
+  "jets_returned_to_base": 3,
+  "jets_still_flying": 0,
+  "low_confidence_coverage_awards": 6,
+  "missile_decoyed": 0,
+  "missile_fuel_expired": 0,
+  "missile_hits": 11,
+  "missile_intercepted": 0,
+  "missile_launches": 12,
+  "missile_lost_lock": 1,
+  "missile_misses": 0,
+  "missile_outcomes_by_seeker": {
+   "AGM65": 2,
+   "SAM_RADAR": 10
+  },
+  "mission_aborted": false,
+  "negotiation_decline_reasons": {
+   "MANAGER_REJECTED": 2
+  },
+  "negotiation_event_count": 24,
+  "notch_attempts": 2,
+  "notch_completions": 0,
+  "notch_lock_breaks": 0,
+  "objective_outcomes": {
+   "OBJ_DESTROY_ALL": "COMPLETE",
+   "OBJ_RETURN_ALL": "COMPLETE"
+  },
+  "per_jet_distance_traveled": {
+   "Jet_01": 761.6243087655286,
+   "Jet_02": 572.9731506826942,
+   "Jet_03": 608.1388762418302
+  },
+  "per_jet_total_payload_remaining": {
+   "Jet_01": 2,
+   "Jet_02": 7,
+   "Jet_03": 0
+  },
+  "per_weapon_type_missiles_fired": {
+   "AGM65": 2,
+   "JDAM": 10
+  },
+  "reservation_overkill_milli": 0,
+  "solved": true,
+  "swarm_wiped_out": false,
+  "tank_ammo_remaining": 0,
+  "tank_distance_traveled": 0,
+  "tank_hits": 0,
+  "tank_kills_enemy": 0,
+  "tank_kills_friendly": 0,
+  "tank_losses_enemy": 0,
+  "tank_losses_friendly": 0,
+  "tank_rounds": 0,
+  "targets_destroyed": 5,
+  "ticks_elapsed": 193,
+  "total_distance_traveled": 1942.7363356900528,
+  "total_jammed_agent_ticks": 23,
+  "total_missiles_fired": 12,
+  "total_targets": 5
+ },
+ "STANDARD-5": {
+  "aaa_ammo_remaining": 0,
+  "aaa_bursts": 0,
+  "aaa_damage": 0,
+  "aaa_hits": 0,
+  "aaa_kills": 0,
+  "aaa_rounds": 0,
+  "agm84_hit_rate": 0.0,
+  "agm84_hits": 0,
+  "agm84_launches": 0,
+  "aircraft_losses_to_aaa": 0,
+  "awards_by_flare_readiness": {
+   "high": 4
+  },
+  "carrier_count": 0,
+  "carrier_recoveries": 0,
+  "ciws_attempts": 0,
+  "ciws_intercepts": 0,
+  "contributors_by_target": {
+   "SAM_01": [
+    "Jet_03"
+   ],
+   "Target_01": [
+    "Jet_03"
+   ],
+   "Target_02": [
+    "Jet_02"
+   ],
+   "Target_03": [
+    "Jet_01"
+   ]
+  },
+  "corvette_count": 0,
+  "corvette_losses": 0,
+  "corvette_sam_launches": 0,
+  "deaths_by_guidance": {},
+  "deck_gun_hits": 0,
+  "flare_attempts": 0,
+  "flare_successes": 0,
+  "flares_remaining": {},
+  "jets_crashed": 0,
+  "jets_destroyed": 0,
+  "jets_returned_to_base": 3,
+  "jets_still_flying": 0,
+  "low_confidence_coverage_awards": 4,
+  "missile_decoyed": 0,
+  "missile_fuel_expired": 0,
+  "missile_hits": 10,
+  "missile_intercepted": 0,
+  "missile_launches": 10,
+  "missile_lost_lock": 0,
+  "missile_misses": 0,
+  "missile_outcomes_by_seeker": {
+   "AGM65": 7,
+   "SAM_RADAR": 3
+  },
+  "mission_aborted": false,
+  "negotiation_decline_reasons": {
+   "MANAGER_REJECTED": 3
+  },
+  "negotiation_event_count": 18,
+  "notch_attempts": 0,
+  "notch_completions": 0,
+  "notch_lock_breaks": 0,
+  "objective_outcomes": {
+   "OBJ_DESTROY_ALL": "COMPLETE",
+   "OBJ_RETURN_ALL": "COMPLETE"
+  },
+  "per_jet_distance_traveled": {
+   "Jet_01": 668.9454768946359,
+   "Jet_02": 715.5467314134859,
+   "Jet_03": 601.9790706353141
+  },
+  "per_jet_total_payload_remaining": {
+   "Jet_01": 6,
+   "Jet_02": 6,
+   "Jet_03": 0
+  },
+  "per_weapon_type_missiles_fired": {
+   "AGM65": 7,
+   "JDAM": 2
+  },
+  "reservation_overkill_milli": 0,
+  "solved": true,
+  "swarm_wiped_out": false,
+  "tank_ammo_remaining": 0,
+  "tank_distance_traveled": 0,
+  "tank_hits": 0,
+  "tank_kills_enemy": 0,
+  "tank_kills_friendly": 0,
+  "tank_losses_enemy": 0,
+  "tank_losses_friendly": 0,
+  "tank_rounds": 0,
+  "targets_destroyed": 4,
+  "ticks_elapsed": 227,
+  "total_distance_traveled": 1986.471278943436,
+  "total_jammed_agent_ticks": 11,
+  "total_missiles_fired": 9,
+  "total_targets": 4
+ },
+ "TRAINING-0": {
+  "aaa_ammo_remaining": 0,
+  "aaa_bursts": 0,
+  "aaa_damage": 0,
+  "aaa_hits": 0,
+  "aaa_kills": 0,
+  "aaa_rounds": 0,
+  "agm84_hit_rate": 0.0,
+  "agm84_hits": 0,
+  "agm84_launches": 0,
+  "aircraft_losses_to_aaa": 0,
+  "awards_by_flare_readiness": {
+   "high": 2
+  },
+  "carrier_count": 0,
+  "carrier_recoveries": 0,
+  "ciws_attempts": 0,
+  "ciws_intercepts": 0,
+  "contributors_by_target": {
+   "Target_01": [
+    "Jet_03"
+   ],
+   "Target_02": [
+    "Jet_02"
+   ]
+  },
+  "corvette_count": 0,
+  "corvette_losses": 0,
+  "corvette_sam_launches": 0,
+  "deaths_by_guidance": {},
+  "deck_gun_hits": 0,
+  "flare_attempts": 0,
+  "flare_successes": 0,
+  "flares_remaining": {},
+  "jets_crashed": 0,
+  "jets_destroyed": 0,
+  "jets_returned_to_base": 3,
+  "jets_still_flying": 0,
+  "low_confidence_coverage_awards": 2,
+  "missile_decoyed": 0,
+  "missile_fuel_expired": 0,
+  "missile_hits": 2,
+  "missile_intercepted": 0,
+  "missile_launches": 2,
+  "missile_lost_lock": 0,
+  "missile_misses": 0,
+  "missile_outcomes_by_seeker": {
+   "AGM65": 2
+  },
+  "mission_aborted": false,
+  "negotiation_decline_reasons": {
+   "MANAGER_REJECTED": 3
+  },
+  "negotiation_event_count": 12,
+  "notch_attempts": 0,
+  "notch_completions": 0,
+  "notch_lock_breaks": 0,
+  "objective_outcomes": {
+   "OBJ_DESTROY_ALL": "COMPLETE",
+   "OBJ_RETURN_ALL": "COMPLETE"
+  },
+  "per_jet_distance_traveled": {
+   "Jet_01": 485.0000000000001,
+   "Jet_02": 685.5859712690066,
+   "Jet_03": 436.9467185076072
+  },
+  "per_jet_total_payload_remaining": {
+   "Jet_01": 7,
+   "Jet_02": 2,
+   "Jet_03": 8
+  },
+  "per_weapon_type_missiles_fired": {
+   "AGM65": 2,
+   "JDAM": 2
+  },
+  "reservation_overkill_milli": 0,
+  "solved": true,
+  "swarm_wiped_out": false,
+  "tank_ammo_remaining": 0,
+  "tank_distance_traveled": 0,
+  "tank_hits": 0,
+  "tank_kills_enemy": 0,
+  "tank_kills_friendly": 0,
+  "tank_losses_enemy": 0,
+  "tank_losses_friendly": 0,
+  "tank_rounds": 0,
+  "targets_destroyed": 2,
+  "ticks_elapsed": 147,
+  "total_distance_traveled": 1607.532689776614,
+  "total_jammed_agent_ticks": 7,
+  "total_missiles_fired": 4,
+  "total_targets": 2
+ },
+ "TRAINING-1": {
+  "aaa_ammo_remaining": 0,
+  "aaa_bursts": 0,
+  "aaa_damage": 0,
+  "aaa_hits": 0,
+  "aaa_kills": 0,
+  "aaa_rounds": 0,
+  "agm84_hit_rate": 0.0,
+  "agm84_hits": 0,
+  "agm84_launches": 0,
+  "aircraft_losses_to_aaa": 0,
+  "awards_by_flare_readiness": {
+   "high": 2
+  },
+  "carrier_count": 0,
+  "carrier_recoveries": 0,
+  "ciws_attempts": 0,
+  "ciws_intercepts": 0,
+  "contributors_by_target": {
+   "Target_01": [
+    "Jet_03"
+   ],
+   "Target_02": [
+    "Jet_02"
+   ]
+  },
+  "corvette_count": 0,
+  "corvette_losses": 0,
+  "corvette_sam_launches": 0,
+  "deaths_by_guidance": {},
+  "deck_gun_hits": 0,
+  "flare_attempts": 0,
+  "flare_successes": 0,
+  "flares_remaining": {},
+  "jets_crashed": 0,
+  "jets_destroyed": 0,
+  "jets_returned_to_base": 3,
+  "jets_still_flying": 0,
+  "low_confidence_coverage_awards": 2,
+  "missile_decoyed": 0,
+  "missile_fuel_expired": 0,
+  "missile_hits": 2,
+  "missile_intercepted": 0,
+  "missile_launches": 2,
+  "missile_lost_lock": 0,
+  "missile_misses": 0,
+  "missile_outcomes_by_seeker": {
+   "AGM65": 2
+  },
+  "mission_aborted": false,
+  "negotiation_decline_reasons": {
+   "MANAGER_REJECTED": 3
+  },
+  "negotiation_event_count": 12,
+  "notch_attempts": 0,
+  "notch_completions": 0,
+  "notch_lock_breaks": 0,
+  "objective_outcomes": {
+   "OBJ_DESTROY_ALL": "COMPLETE",
+   "OBJ_RETURN_ALL": "COMPLETE"
+  },
+  "per_jet_distance_traveled": {
+   "Jet_01": 227.39999999999998,
+   "Jet_02": 386.9314663825643,
+   "Jet_03": 334.50358607755
+  },
+  "per_jet_total_payload_remaining": {
+   "Jet_01": 10,
+   "Jet_02": 2,
+   "Jet_03": 5
+  },
+  "per_weapon_type_missiles_fired": {
+   "AGM65": 2,
+   "JDAM": 2
+  },
+  "reservation_overkill_milli": 0,
+  "solved": true,
+  "swarm_wiped_out": false,
+  "tank_ammo_remaining": 0,
+  "tank_distance_traveled": 0,
+  "tank_hits": 0,
+  "tank_kills_enemy": 0,
+  "tank_kills_friendly": 0,
+  "tank_losses_enemy": 0,
+  "tank_losses_friendly": 0,
+  "tank_rounds": 0,
+  "targets_destroyed": 2,
+  "ticks_elapsed": 85,
+  "total_distance_traveled": 948.8350524601142,
+  "total_jammed_agent_ticks": 0,
+  "total_missiles_fired": 4,
+  "total_targets": 2
+ },
+ "TRAINING-2": {
+  "aaa_ammo_remaining": 0,
+  "aaa_bursts": 0,
+  "aaa_damage": 0,
+  "aaa_hits": 0,
+  "aaa_kills": 0,
+  "aaa_rounds": 0,
+  "agm84_hit_rate": 0.0,
+  "agm84_hits": 0,
+  "agm84_launches": 0,
+  "aircraft_losses_to_aaa": 0,
+  "awards_by_flare_readiness": {
+   "high": 2
+  },
+  "carrier_count": 0,
+  "carrier_recoveries": 0,
+  "ciws_attempts": 0,
+  "ciws_intercepts": 0,
+  "contributors_by_target": {
+   "Target_01": [
+    "Jet_03"
+   ],
+   "Target_02": [
+    "Jet_02"
+   ]
+  },
+  "corvette_count": 0,
+  "corvette_losses": 0,
+  "corvette_sam_launches": 0,
+  "deaths_by_guidance": {},
+  "deck_gun_hits": 0,
+  "flare_attempts": 0,
+  "flare_successes": 0,
+  "flares_remaining": {},
+  "jets_crashed": 0,
+  "jets_destroyed": 0,
+  "jets_returned_to_base": 3,
+  "jets_still_flying": 0,
+  "low_confidence_coverage_awards": 2,
+  "missile_decoyed": 0,
+  "missile_fuel_expired": 0,
+  "missile_hits": 1,
+  "missile_intercepted": 0,
+  "missile_launches": 1,
+  "missile_lost_lock": 0,
+  "missile_misses": 0,
+  "missile_outcomes_by_seeker": {
+   "AGM65": 1
+  },
+  "mission_aborted": false,
+  "negotiation_decline_reasons": {
+   "MANAGER_REJECTED": 2
+  },
+  "negotiation_event_count": 10,
+  "notch_attempts": 0,
+  "notch_completions": 0,
+  "notch_lock_breaks": 0,
+  "objective_outcomes": {
+   "OBJ_DESTROY_ALL": "COMPLETE",
+   "OBJ_RETURN_ALL": "COMPLETE"
+  },
+  "per_jet_distance_traveled": {
+   "Jet_01": 165.21262083725617,
+   "Jet_02": 294.0703913984239,
+   "Jet_03": 314.68328757808933
+  },
+  "per_jet_total_payload_remaining": {
+   "Jet_01": 10,
+   "Jet_02": 6,
+   "Jet_03": 3
+  },
+  "per_weapon_type_missiles_fired": {
+   "AGM65": 1,
+   "JDAM": 1
+  },
+  "reservation_overkill_milli": 0,
+  "solved": true,
+  "swarm_wiped_out": false,
+  "tank_ammo_remaining": 0,
+  "tank_distance_traveled": 0,
+  "tank_hits": 0,
+  "tank_kills_enemy": 0,
+  "tank_kills_friendly": 0,
+  "tank_losses_enemy": 0,
+  "tank_losses_friendly": 0,
+  "tank_rounds": 0,
+  "targets_destroyed": 2,
+  "ticks_elapsed": 61,
+  "total_distance_traveled": 773.9662998137694,
+  "total_jammed_agent_ticks": 4,
+  "total_missiles_fired": 2,
+  "total_targets": 2
+ },
+ "TRAINING-3": {
+  "aaa_ammo_remaining": 0,
+  "aaa_bursts": 0,
+  "aaa_damage": 0,
+  "aaa_hits": 0,
+  "aaa_kills": 0,
+  "aaa_rounds": 0,
+  "agm84_hit_rate": 0.0,
+  "agm84_hits": 0,
+  "agm84_launches": 0,
+  "aircraft_losses_to_aaa": 0,
+  "awards_by_flare_readiness": {
+   "high": 2
+  },
+  "carrier_count": 0,
+  "carrier_recoveries": 0,
+  "ciws_attempts": 0,
+  "ciws_intercepts": 0,
+  "contributors_by_target": {
+   "Target_01": [
+    "Jet_02"
+   ],
+   "Target_02": [
+    "Jet_01"
+   ]
+  },
+  "corvette_count": 0,
+  "corvette_losses": 0,
+  "corvette_sam_launches": 0,
+  "deaths_by_guidance": {},
+  "deck_gun_hits": 0,
+  "flare_attempts": 0,
+  "flare_successes": 0,
+  "flares_remaining": {},
+  "jets_crashed": 0,
+  "jets_destroyed": 0,
+  "jets_returned_to_base": 3,
+  "jets_still_flying": 0,
+  "low_confidence_coverage_awards": 2,
+  "missile_decoyed": 0,
+  "missile_fuel_expired": 0,
+  "missile_hits": 1,
+  "missile_intercepted": 0,
+  "missile_launches": 1,
+  "missile_lost_lock": 0,
+  "missile_misses": 0,
+  "missile_outcomes_by_seeker": {
+   "AGM65": 1
+  },
+  "mission_aborted": false,
+  "negotiation_decline_reasons": {
+   "MANAGER_REJECTED": 3
+  },
+  "negotiation_event_count": 12,
+  "notch_attempts": 0,
+  "notch_completions": 0,
+  "notch_lock_breaks": 0,
+  "objective_outcomes": {
+   "OBJ_DESTROY_ALL": "COMPLETE",
+   "OBJ_RETURN_ALL": "COMPLETE"
+  },
+  "per_jet_distance_traveled": {
+   "Jet_01": 590.6546833940768,
+   "Jet_02": 464.27674235203665,
+   "Jet_03": 336.0
+  },
+  "per_jet_total_payload_remaining": {
+   "Jet_01": 3,
+   "Jet_02": 5,
+   "Jet_03": 10
+  },
+  "per_weapon_type_missiles_fired": {
+   "AGM65": 1,
+   "JDAM": 2
+  },
+  "reservation_overkill_milli": 0,
+  "solved": true,
+  "swarm_wiped_out": false,
+  "tank_ammo_remaining": 0,
+  "tank_distance_traveled": 0,
+  "tank_hits": 0,
+  "tank_kills_enemy": 0,
+  "tank_kills_friendly": 0,
+  "tank_losses_enemy": 0,
+  "tank_losses_friendly": 0,
+  "tank_rounds": 0,
+  "targets_destroyed": 2,
+  "ticks_elapsed": 118,
+  "total_distance_traveled": 1390.9314257461133,
+  "total_jammed_agent_ticks": 0,
+  "total_missiles_fired": 3,
+  "total_targets": 2
+ },
+ "TRAINING-4": {
+  "aaa_ammo_remaining": 0,
+  "aaa_bursts": 0,
+  "aaa_damage": 0,
+  "aaa_hits": 0,
+  "aaa_kills": 0,
+  "aaa_rounds": 0,
+  "agm84_hit_rate": 0.0,
+  "agm84_hits": 0,
+  "agm84_launches": 0,
+  "aircraft_losses_to_aaa": 0,
+  "awards_by_flare_readiness": {
+   "high": 2
+  },
+  "carrier_count": 0,
+  "carrier_recoveries": 0,
+  "ciws_attempts": 0,
+  "ciws_intercepts": 0,
+  "contributors_by_target": {
+   "Target_01": [
+    "Jet_01"
+   ],
+   "Target_02": [
+    "Jet_03"
+   ]
+  },
+  "corvette_count": 0,
+  "corvette_losses": 0,
+  "corvette_sam_launches": 0,
+  "deaths_by_guidance": {},
+  "deck_gun_hits": 0,
+  "flare_attempts": 0,
+  "flare_successes": 0,
+  "flares_remaining": {},
+  "jets_crashed": 0,
+  "jets_destroyed": 0,
+  "jets_returned_to_base": 3,
+  "jets_still_flying": 0,
+  "low_confidence_coverage_awards": 2,
+  "missile_decoyed": 0,
+  "missile_fuel_expired": 0,
+  "missile_hits": 2,
+  "missile_intercepted": 0,
+  "missile_launches": 2,
+  "missile_lost_lock": 0,
+  "missile_misses": 0,
+  "missile_outcomes_by_seeker": {
+   "AGM65": 2
+  },
+  "mission_aborted": false,
+  "negotiation_decline_reasons": {
+   "MANAGER_REJECTED": 3
+  },
+  "negotiation_event_count": 12,
+  "notch_attempts": 0,
+  "notch_completions": 0,
+  "notch_lock_breaks": 0,
+  "objective_outcomes": {
+   "OBJ_DESTROY_ALL": "COMPLETE",
+   "OBJ_RETURN_ALL": "COMPLETE"
+  },
+  "per_jet_distance_traveled": {
+   "Jet_01": 432.5318603285277,
+   "Jet_02": 269.0750418587249,
+   "Jet_03": 511.8454431205641
+  },
+  "per_jet_total_payload_remaining": {
+   "Jet_01": 5,
+   "Jet_02": 10,
+   "Jet_03": 3
+  },
+  "per_weapon_type_missiles_fired": {
+   "AGM65": 2,
+   "JDAM": 1
+  },
+  "reservation_overkill_milli": 0,
+  "solved": true,
+  "swarm_wiped_out": false,
+  "tank_ammo_remaining": 0,
+  "tank_distance_traveled": 0,
+  "tank_hits": 0,
+  "tank_kills_enemy": 0,
+  "tank_kills_friendly": 0,
+  "tank_losses_enemy": 0,
+  "tank_losses_friendly": 0,
+  "tank_rounds": 0,
+  "targets_destroyed": 2,
+  "ticks_elapsed": 95,
+  "total_distance_traveled": 1213.4523453078168,
+  "total_jammed_agent_ticks": 0,
+  "total_missiles_fired": 3,
+  "total_targets": 2
+ },
+ "TRAINING-5": {
+  "aaa_ammo_remaining": 0,
+  "aaa_bursts": 0,
+  "aaa_damage": 0,
+  "aaa_hits": 0,
+  "aaa_kills": 0,
+  "aaa_rounds": 0,
+  "agm84_hit_rate": 0.0,
+  "agm84_hits": 0,
+  "agm84_launches": 0,
+  "aircraft_losses_to_aaa": 0,
+  "awards_by_flare_readiness": {
+   "high": 2
+  },
+  "carrier_count": 0,
+  "carrier_recoveries": 0,
+  "ciws_attempts": 0,
+  "ciws_intercepts": 0,
+  "contributors_by_target": {
+   "Target_01": [
+    "Jet_02"
+   ],
+   "Target_02": [
+    "Jet_03"
+   ]
+  },
+  "corvette_count": 0,
+  "corvette_losses": 0,
+  "corvette_sam_launches": 0,
+  "deaths_by_guidance": {},
+  "deck_gun_hits": 0,
+  "flare_attempts": 0,
+  "flare_successes": 0,
+  "flares_remaining": {},
+  "jets_crashed": 0,
+  "jets_destroyed": 0,
+  "jets_returned_to_base": 3,
+  "jets_still_flying": 0,
+  "low_confidence_coverage_awards": 2,
+  "missile_decoyed": 0,
+  "missile_fuel_expired": 0,
+  "missile_hits": 1,
+  "missile_intercepted": 0,
+  "missile_launches": 1,
+  "missile_lost_lock": 0,
+  "missile_misses": 0,
+  "missile_outcomes_by_seeker": {
+   "AGM65": 1
+  },
+  "mission_aborted": false,
+  "negotiation_decline_reasons": {
+   "MANAGER_REJECTED": 2
+  },
+  "negotiation_event_count": 10,
+  "notch_attempts": 0,
+  "notch_completions": 0,
+  "notch_lock_breaks": 0,
+  "objective_outcomes": {
+   "OBJ_DESTROY_ALL": "COMPLETE",
+   "OBJ_RETURN_ALL": "COMPLETE"
+  },
+  "per_jet_distance_traveled": {
+   "Jet_01": 169.19999999999996,
+   "Jet_02": 215.56530054562273,
+   "Jet_03": 333.05335936088983
+  },
+  "per_jet_total_payload_remaining": {
+   "Jet_01": 10,
+   "Jet_02": 6,
+   "Jet_03": 3
+  },
+  "per_weapon_type_missiles_fired": {
+   "AGM65": 1,
+   "JDAM": 1
+  },
+  "reservation_overkill_milli": 0,
+  "solved": true,
+  "swarm_wiped_out": false,
+  "tank_ammo_remaining": 0,
+  "tank_distance_traveled": 0,
+  "tank_hits": 0,
+  "tank_kills_enemy": 0,
+  "tank_kills_friendly": 0,
+  "tank_losses_enemy": 0,
+  "tank_losses_friendly": 0,
+  "tank_rounds": 0,
+  "targets_destroyed": 2,
+  "ticks_elapsed": 58,
+  "total_distance_traveled": 717.8186599065125,
+  "total_jammed_agent_ticks": 0,
+  "total_missiles_fired": 2,
+  "total_targets": 2
+ }
+}

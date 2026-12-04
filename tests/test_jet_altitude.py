@@ -320,3 +320,42 @@ def test_unguided_weapon_not_offered_where_terrain_keeps_jet_too_high():
     assert compute_bid_proposals(gun_only, target) == []
     open_ground = target.model_copy(update={"min_overflight_altitude": 6.0})
     assert [p.weapon_type for p in compute_bid_proposals(gun_only, open_ground)] == ["GUN_POD"]
+
+
+def _uncached_floor(model, frame_type, position):
+    frame = config.JET_FRAME_CATALOG[frame_type]
+    return max(
+        frame.min_combat_altitude,
+        lookahead_required_altitude(
+            model.terrain,
+            position,
+            reach_per_tick=frame.max_speed,
+            climb_per_tick=climb_rate(frame),
+            clearance=model.altitude_rules.terrain_clearance,
+            lag_ticks=math.ceil(frame.pitch_limit_deg / frame.pitch_rate_deg_per_tick),
+        ),
+    )
+
+
+def test_overflight_floor_cache_is_keyed_by_airframe():
+    from types import SimpleNamespace
+
+    model = _model(city_cells=[(17, 1)])
+    point = (50.0, 10.0)  # far enough from the roofs for climb rate to matter
+    floors = {
+        frame: model._min_overflight_altitude(SimpleNamespace(frame_type=frame), point)
+        for frame in ("STRIKE_FIGHTER", "HEAVY_BOMBER")
+    }
+    assert floors["STRIKE_FIGHTER"] != floors["HEAVY_BOMBER"]
+    for frame, floor in floors.items():
+        assert floor == _uncached_floor(model, frame, point)
+
+
+def test_overflight_floor_is_recomputed_when_a_target_moves():
+    model = _model(city_cells=[(17, 1)])
+    jet = model.jets["Jet_A"]
+    beside_city = model._min_overflight_altitude(jet, (90.0, 10.0))
+    moved = model._min_overflight_altitude(jet, (10.0, 90.0))
+    assert moved < beside_city
+    assert moved == _uncached_floor(model, "STRIKE_FIGHTER", (10.0, 90.0))
+    assert model._min_overflight_altitude(jet, (90.0, 10.0)) == beside_city
