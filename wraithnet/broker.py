@@ -20,6 +20,8 @@ class MessageBroker:
         self.open_contracts: dict[str, dict] = {}
         # target_id -> {"contract_id": str, "manager_id": str, "opened_tick": int}
         self._jammed: set[str] = set()
+        # Every send() call, jammed or not: what the protocol asked the radio to carry.
+        self.messages_sent = 0
         self.claim_ttl_ticks = (
             int(claim_ttl_ticks)
             if claim_ttl_ticks is not None
@@ -51,7 +53,8 @@ class MessageBroker:
         """Route a message. Broadcasts go to every registered agent except the
         sender. Direct messages go only to the named receiver. A direct message
         to an unregistered receiver_id is silently dropped (logged, not raised)
-        — this mirrors real radio behavior (no ack of delivery)."""
+        —         this mirrors real radio behavior (no ack of delivery)."""
+        self.messages_sent += 1
         await self._route(message)
 
     async def _route(self, message: Message) -> None:

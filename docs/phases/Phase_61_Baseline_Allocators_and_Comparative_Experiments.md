@@ -1,5 +1,7 @@
 # Phase 61 — Baseline Allocators & Comparative Experiments
 
+> **Status: Done.** Allocators in `wraithnet/allocators.py`, matrix mode and statistics in `wraithnet/experiment.py` / `experiment_stats.py`, matrices in `experiments/`, results in [report 26](../26_Allocation_Experiment_Report.md).
+
 > **LLM implementation prompt:** Assume Phases 0–60 are complete. This phase comes before the backbone changes on purpose: Phases 62–65 each rerun the matrix defined here and report against it. Read `docs/23_Project_State_Audit_and_Next_Phases_Roadmap.md` §6. This phase adds no new swarm behaviour. It adds reference points and a fixed experiment, so that every claim about the negotiation ("risk-aware bidding helps", "it degrades gracefully under jamming") is a number from a reproducible command. Baselines live in their own module and never touch `agents.py` logic; they plug in at the single point where targets are assigned.
 
 ## Goal

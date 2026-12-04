@@ -1,11 +1,15 @@
 """Batch runner: N seeded headless missions, one JSON row per run.
 
     python -m wraithnet.experiment --preset STANDARD --seeds 0-199 --workers 8 --out results/exp-standard
+    python -m wraithnet.experiment --matrix experiments/allocation_v1.json --workers 8
 
 Each run is ``wraithnet.main.run_scenario`` on a generated scenario, in its
 own worker process. Rows go to ``<out>/runs.jsonl`` as they finish, so a
 killed batch keeps what it had and ``--resume`` continues it. The file loads
 with ``pandas.read_json(path, lines=True)``.
+
+A matrix file names presets, seeds and cells (allocator, generation params,
+config overrides); it writes ``results/<name>/runs.jsonl`` and ``table.md``.
 """
 
 from __future__ import annotations
@@ -22,6 +26,8 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
 from wraithnet import config
+from wraithnet.allocators import ALLOCATOR_NAMES
+from wraithnet.experiment_stats import matrix_report
 from wraithnet.generation_presets import DIFFICULTY_PRESETS, parameters_for_preset
 from wraithnet.main import run_scenario
 from wraithnet.metrics import build_run_record, git_commit
@@ -92,18 +98,38 @@ def _is_number(value: object) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
+def _hostile_hp(model) -> tuple[int, int]:
+    """(destroyed, total) HP over every enemy subject: targets, tanks, corvettes."""
+    pairs = [(t.hp_required, t.hp_remaining) for t in model.targets.values()]
+    pairs += [
+        (u.hp_max, u.hp)
+        for u in [*model.tanks.values(), *model.corvettes.values()]
+        if u.faction == "ENEMY"
+    ]
+    return sum(m - max(0, min(m, h)) for m, h in pairs), sum(m for m, _ in pairs)
+
+
 def run_one(job: dict) -> dict:
     """Worker: generate and fly one seed. Never raises; failures become ERROR rows."""
+    allocator = job.get("allocator", "cnp")
     row_base = {
         "preset": job["preset"],
         "generation_seed": job["seed"],
         "params": job["params"],
         "config_overrides": job["config_overrides"],
+        "allocator": allocator,
     }
+    if job.get("cell") is not None:
+        row_base["cell"] = job["cell"]
+    overrides = dict(job["config_overrides"])
+    if allocator == "cnp_legacy_utility":
+        overrides["BID_UTILITY_LEGACY"] = True
+    # Pool workers are reused across jobs; put config back for the next one.
+    saved = {name: getattr(config, name) for name in overrides if hasattr(config, name)}
     trace_dir = Path(job["trace_dir"]) if job["trace_dir"] else None
     started = time.perf_counter()
     try:
-        apply_config_overrides(job["config_overrides"])
+        apply_config_overrides(overrides)
         generated = generate_scenario(
             parameters_for_preset(
                 job["preset"], seed=job["seed"], overrides=job["params"] or None
@@ -115,6 +141,7 @@ def run_one(job: dict) -> dict:
                 output_dir=str(trace_dir) if trace_dir else None,
                 max_ticks=job["max_ticks"],
                 trace=trace_dir is not None,
+                allocator="cnp" if allocator == "cnp_legacy_utility" else allocator,
             )
         )
         record = build_run_record(
@@ -126,6 +153,8 @@ def run_one(job: dict) -> dict:
             feasible=generated.feasibility.feasible,
             commit=job["commit"] or "unknown",
         )
+        record["messages_sent"] = bridge.broker.messages_sent
+        record["hp_destroyed"], record["hp_total"] = _hostile_hp(bridge.model)
     except Exception as exc:  # noqa: BLE001 - one bad seed must not sink the batch
         record = {
             "outcome": "ERROR",
@@ -134,6 +163,9 @@ def run_one(job: dict) -> dict:
             "wall_time_s": round(time.perf_counter() - started, 3),
             "git_commit": job["commit"] or "unknown",
         }
+    finally:
+        for name, value in saved.items():
+            setattr(config, name, value)
     record.update(row_base)
     keep = job["keep_traces"]
     if trace_dir is not None and keep == "failed" and record["outcome"] == "SOLVED":
@@ -187,11 +219,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Run a batch of seeded headless WraithNet missions."
     )
-    parser.add_argument("--preset", required=True, choices=sorted(DIFFICULTY_PRESETS))
+    parser.add_argument("--preset", choices=sorted(DIFFICULTY_PRESETS))
     parser.add_argument(
-        "--seeds", required=True, type=parse_seeds, help='e.g. "0-199" or "1,4,10-12"'
+        "--seeds", type=parse_seeds, help='e.g. "0-199" or "1,4,10-12"'
     )
-    parser.add_argument("--out", required=True, help="Output directory for runs.jsonl.")
+    parser.add_argument(
+        "--out", help="Output directory for runs.jsonl (matrix default: results/<name>)."
+    )
+    parser.add_argument(
+        "--matrix", help="Matrix JSON (presets x seeds x cells); replaces --preset/--seeds."
+    )
+    parser.add_argument("--allocator", choices=ALLOCATOR_NAMES, default="cnp")
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--max-ticks", type=int, default=1000)
     parser.add_argument(
@@ -202,8 +240,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--keep-traces",
         choices=("none", "failed", "all"),
-        default="failed",
-        help="Which runs keep their trace.jsonl for replay (default: failed).",
+        default=None,
+        help="Which runs keep their trace.jsonl for replay "
+        "(default: failed; none for a matrix).",
     )
     parser.add_argument(
         "--param",
@@ -222,6 +261,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     args = parser.parse_args(argv)
     if args.workers < 1:
         parser.error("--workers must be at least 1")
+    if args.matrix is None and None in (args.preset, args.seeds, args.out):
+        parser.error("--preset, --seeds and --out are required without --matrix")
+    if args.keep_traces is None:
+        args.keep_traces = "none" if args.matrix else "failed"
     try:
         args.params = parse_assignments(args.param)
         args.config_overrides = parse_assignments(args.config_override)
@@ -246,6 +289,7 @@ def run_batch(args: argparse.Namespace) -> list[dict]:
         "max_ticks": args.max_ticks,
         "params": args.params,
         "config_overrides": args.config_overrides,
+        "allocator": args.allocator,
     }
     for row in existing:
         theirs = {key: row.get(key, settings[key]) for key in settings}
@@ -265,6 +309,7 @@ def run_batch(args: argparse.Namespace) -> list[dict]:
             "max_ticks": args.max_ticks,
             "params": args.params,
             "config_overrides": args.config_overrides,
+            "allocator": args.allocator,
             "keep_traces": args.keep_traces,
             "trace_dir": (
                 None
@@ -276,11 +321,87 @@ def run_batch(args: argparse.Namespace) -> list[dict]:
         for seed in args.seeds
         if seed not in done
     ]
+    return _execute(jobs, out, existing, args.workers, commit)
+
+
+def load_matrix(path: str | Path) -> dict:
+    """Matrix spec with every cell's presets, seeds and settings filled in."""
+    spec = json.loads(Path(path).read_text(encoding="utf-8"))
+    cells = []
+    for cell in spec["cells"]:
+        allocator = cell.get("allocator", "cnp")
+        if allocator not in ALLOCATOR_NAMES:
+            raise ValueError(f"cell {cell['cell']!r}: unknown allocator {allocator!r}")
+        cells.append(
+            {
+                "cell": cell["cell"],
+                "allocator": allocator,
+                "presets": cell.get("presets", spec["presets"]),
+                "seeds": parse_seeds(str(cell.get("seeds", spec["seeds"]))),
+                "params": cell.get("params", {}),
+                "config_overrides": cell.get("config_overrides", {}),
+                "baseline": cell.get("baseline", spec.get("baseline_cell")),
+            }
+        )
+    names = [c["cell"] for c in cells]
+    if len(set(names)) != len(names):
+        raise ValueError("cell names must be unique")
+    return {**spec, "cells": cells}
+
+
+def run_matrix(args: argparse.Namespace) -> tuple[dict, list[dict]]:
+    """Run every (cell, preset, seed) without a row yet; return spec and all rows.
+
+    ponytail: resume trusts the cell name; rename a cell whose settings change.
+    """
+    spec = load_matrix(args.matrix)
+    out = Path(args.out or Path("results") / spec["name"])
+    out.mkdir(parents=True, exist_ok=True)
+    existing = read_rows(out / RUNS_FILE)
+    if existing and not args.resume:
+        raise SystemExit(
+            f"{out / RUNS_FILE} already has {len(existing)} rows; "
+            "pass --resume to continue it or choose another --out."
+        )
+    done = {(r.get("cell"), r["preset"], r["generation_seed"]) for r in existing}
+    commit = git_commit()
+    max_ticks = int(spec.get("max_ticks", args.max_ticks))
+    jobs = [
+        {
+            "cell": cell["cell"],
+            "preset": preset,
+            "seed": seed,
+            "max_ticks": max_ticks,
+            "params": cell["params"],
+            "config_overrides": cell["config_overrides"],
+            "allocator": cell["allocator"],
+            "keep_traces": args.keep_traces,
+            "trace_dir": (
+                None
+                if args.keep_traces == "none"
+                else str(out / "traces" / f"{cell['cell']}-{preset}-seed-{seed}")
+            ),
+            "commit": commit,
+        }
+        for cell in spec["cells"]
+        for preset in cell["presets"]
+        for seed in cell["seeds"]
+        if (cell["cell"], preset, seed) not in done
+    ]
+    rows = _execute(jobs, out, existing, args.workers, commit)
+    (out / "table.md").write_text(matrix_report(spec, rows), encoding="utf-8")
+    return spec, rows
+
+
+def _execute(
+    jobs: list[dict], out: Path, existing: list[dict], workers: int, commit: str | None
+) -> list[dict]:
+    runs_path = out / RUNS_FILE
     rows = list(existing)
     if jobs:
         with (
             runs_path.open("a", encoding="utf-8") as handle,
-            ProcessPoolExecutor(max_workers=args.workers) as pool,
+            ProcessPoolExecutor(max_workers=workers) as pool,
         ):
             futures = {pool.submit(run_one, job): job for job in jobs}
             for future in as_completed(futures):
@@ -296,9 +417,12 @@ def run_batch(args: argparse.Namespace) -> list[dict]:
                         "max_ticks": job["max_ticks"],
                         "params": job["params"],
                         "config_overrides": job["config_overrides"],
+                        "allocator": job["allocator"],
                         "git_commit": commit or "unknown",
                         "trace_path": None,
                     }
+                    if job.get("cell") is not None:
+                        row["cell"] = job["cell"]
                 handle.write(json.dumps(row, sort_keys=True) + "\n")
                 handle.flush()
                 rows.append(row)
@@ -310,6 +434,10 @@ def run_batch(args: argparse.Namespace) -> list[dict]:
 
 def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
+    if args.matrix:
+        spec, rows = run_matrix(args)
+        print(matrix_report(spec, rows))
+        return
     rows = run_batch(args)
     print(summary_table(rows))
     print(f"rows: {Path(args.out) / RUNS_FILE}")

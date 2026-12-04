@@ -8,6 +8,7 @@ import asyncio
 
 from wraithnet import config
 from wraithnet.agents import JetAgentRuntime
+from wraithnet.allocators import allocate, make_allocator
 from wraithnet.broker import MessageBroker
 from wraithnet.scenario_schema import ScenarioConfig
 from wraithnet.trace_sink import TraceSink
@@ -19,8 +20,13 @@ class WraithNetBridge:
         self,
         sinks: list[TraceSink] | None = None,
         scenario: ScenarioConfig | None = None,
+        allocator: str = "cnp",
     ) -> None:
         self.model = WraithNetModel(scenario=scenario)
+        # Phase 61 yardsticks replace negotiation (step 2) with a central rule.
+        self.allocator = (
+            None if allocator == "cnp" else make_allocator(allocator, self.model.combat_seed)
+        )
         self.broker = MessageBroker(
             claim_ttl_ticks=config.contract_claim_ttl_for_grid(
                 self.model._scenario.grid_width,
@@ -132,7 +138,10 @@ class WraithNetBridge:
         # 2. Negotiate (idle agents only), bounded by a count of scheduling
         # rounds, never by seconds: a slow machine must get the same tick.
         idle_agents = [a for a in self._agents_in_id_order() if a.role == "IDLE"]
-        if idle_agents:
+        if self.allocator is not None:
+            if idle_agents:
+                allocate(self.allocator, self.model, self.broker, self.agents)
+        elif idle_agents:
             await self._negotiate(idle_agents)
 
         # 3. Collect intents (pull, synchronous) in stable agent-id order
