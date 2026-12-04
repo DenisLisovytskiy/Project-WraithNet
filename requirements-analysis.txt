@@ -1,0 +1,2 @@
+# Offline analysis only (experiments/plot_allocation.py); not needed to run WraithNet.
+matplotlib>=3.8
