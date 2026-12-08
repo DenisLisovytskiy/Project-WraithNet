@@ -18,15 +18,24 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import math
+from collections.abc import Sequence
 from typing import Callable
 
 from wraithnet import config
 from wraithnet.bid_schemas import AwardContext, BidProposal, ThreatContact
 from wraithnet.bid_utility import (
     build_bid_proposals,
-    flare_readiness,
+    contact_rank,
+    merge_threat_contacts,
     proposal_damage_milli,
     select_winning_bids,
+)
+from wraithnet.threat_picture import (
+    inbound_contacts,
+    gun_contacts,
+    materially_changed,
+    nearby_guns,
+    site_contacts,
 )
 from wraithnet.altitude_tactics import climb_rate, pitch_lag_ticks, transit_altitude
 from wraithnet.broker import MessageBroker
@@ -52,44 +61,7 @@ def stable_id(*parts: object) -> str:
 
 def _threat_contacts_from_observation(obs: Observation) -> list[ThreatContact]:
     """Build typed contacts from inbound + gun threats (no hidden world leak)."""
-    contacts: list[ThreatContact] = []
-    for threat in obs.inbound_threats:
-        guidance = str(getattr(threat, "guidance", "") or "")
-        if guidance == "INFRARED":
-            kind = "IR_MISSILE"
-        elif guidance == "RADAR":
-            kind = "RADAR_MISSILE"
-        else:
-            kind = "UNKNOWN"
-        contacts.append(
-            ThreatContact(
-                threat_id=str(getattr(threat, "missile_id", "") or f"in_{kind}"),
-                kind=kind,  # type: ignore[arg-type]
-                position=tuple(obs.current_position),
-                altitude=float(obs.current_altitude),
-                observed_tick=int(obs.tick),
-                confidence=1.0,
-                source="DIRECT",
-                observer_id=obs.agent_id,
-                readiness=1.0,
-            )
-        )
-    for gun in getattr(obs, "observed_gun_threats", None) or []:
-        contacts.append(
-            ThreatContact(
-                threat_id=str(getattr(gun, "threat_id", getattr(gun, "source_id", "gun"))),
-                kind="GUN_AAA",
-                position=tuple(getattr(gun, "position", obs.current_position)),
-                altitude=0.0,
-                altitude_ceiling=getattr(gun, "altitude_ceiling", None),
-                observed_tick=int(obs.tick),
-                confidence=1.0,
-                source="DIRECT",
-                observer_id=obs.agent_id,
-                readiness=1.0,
-            )
-        )
-    return contacts
+    return inbound_contacts(obs) + gun_contacts(obs)
 
 
 def compute_bid_proposals(
@@ -98,11 +70,21 @@ def compute_bid_proposals(
     hp_needed: int | None = None,
     threat_contacts: list[ThreatContact] | None = None,
     context_hash: str = "",
+    remembered: Sequence[ThreatContact] = (),
 ) -> list[BidProposal]:
-    """All legal weapon proposals for this bidder (Phase 45)."""
+    """All legal weapon proposals for this bidder (Phase 45).
+
+    ``remembered`` is the bidder's own threat memory; it sets the transit
+    altitude (guns it was told about), while pricing uses ``threat_contacts``.
+    """
     ask = target.hp_remaining if hp_needed is None else hp_needed
     contacts = threat_contacts if threat_contacts is not None else _threat_contacts_from_observation(
         observation
+    )
+    guns = (
+        nearby_guns(observation, [*contacts, *remembered])
+        if config.THREAT_MEMORY
+        else ()
     )
     frame = config.JET_FRAME_CATALOG.get(observation.frame_type)
     cooldown = int(getattr(frame, "flare_cooldown_ticks", 2) or 2) if frame else 2
@@ -128,14 +110,17 @@ def compute_bid_proposals(
         flare_cooldown_remaining=int(observation.flare_cooldown_remaining),
         frame_flare_cooldown_ticks=cooldown,
         has_rwr=bool(observation.radar_warning_receiver),
-        notch_hold_progress=0,
+        notch_hold_progress=int(observation.notch_hold_progress),
         notch_hold_ticks=int(observation.notch_hold_ticks),
-        hp=3,
-        hp_max=3,
+        hp=int(observation.hp),
+        hp_max=int(observation.hp_max),
         threat_contacts=contacts,
         context_hash=context_hash or "",
         map_diagonal=float(observation.map_diagonal),
-        planned_altitude=transit_altitude(observation, list(observation.known_targets)),
+        planned_altitude=transit_altitude(
+            observation, list(observation.known_targets), guns
+        ),
+        home_position=tuple(observation.home_base),
     )
 
 
@@ -239,6 +224,17 @@ class JetAgentRuntime:
         # Multi-tick negotiation when the radio has latency (bridge-spawned).
         self._negotiation_task: asyncio.Future | None = None
         self._stopped: bool = False
+
+        # Phase 63 Part A: threat_id -> (contact, tick it was observed), and the
+        # contacts this jet last shared on the datalink.
+        self.threat_view: dict[str, tuple[ThreatContact, int]] = {}
+        self._threat_sent: dict[str, ThreatContact] = {}
+        # Part B: HP the auction in progress is for, reservations included.
+        self._cfp_raw_hp: int = 0
+        # Part C: our open bid, (contract_id, target_id, hp asked, manager, context hash).
+        self._pending_bid: tuple[str, str, int, str, str] | None = None
+        # Part D: target_id -> tick since which it has gone unserviced, as far as we know.
+        self._unserviced_since: dict[str, int] = {}
 
     def _knowledge_key(self, target_id: str) -> tuple:
         """What could make a failed auction for target_id succeed next time."""
@@ -355,9 +351,14 @@ class JetAgentRuntime:
                 previous is None
                 or previous[0].hp_remaining != target.hp_remaining
                 or previous[0].claimed != target.claimed
+                or (
+                    config.AUCTION_RESERVATIONS
+                    and previous[0].unreserved_hp != target.unreserved_hp
+                )
             ):
                 changed.append(target)
             self.world_view[target.target_id] = (target, obs.tick)
+            self._unserviced_since.setdefault(target.target_id, obs.tick)
         stale_ids = [
             tid
             for tid, (_info, last_tick) in self.world_view.items()
@@ -386,6 +387,90 @@ class JetAgentRuntime:
                     target_info=target,
                 )
             )
+        if config.THREAT_MEMORY:
+            await self._share_threats()
+
+    # --- Phase 63 Part A: threat memory -----------------------------------
+
+    def _store_threat(self, contact: ThreatContact) -> bool:
+        """Keep the greater record per doc 20 §2; True if ``contact`` won."""
+        held = self.threat_view.get(contact.threat_id)
+        if held is not None and contact_rank(contact) <= contact_rank(held[0]):
+            return False
+        self.threat_view[contact.threat_id] = (contact, int(contact.observed_tick))
+        return True
+
+    def refresh_threat_view(self) -> list[ThreatContact]:
+        """Fold this tick's sensed sites into threat_view, drop expired or dead
+        ones, and return the direct contacts that are new or moved."""
+        obs = self.latest_observation
+        assert obs is not None
+        self._remember_identified()
+        fresh = []
+        for contact in site_contacts(obs):
+            self._store_threat(contact)
+            if materially_changed(self._threat_sent.get(contact.threat_id), contact):
+                fresh.append(contact)
+        for threat_id, (contact, seen) in list(self.threat_view.items()):
+            if obs.tick - seen > config.DATALINK_CONTACT_TTL_TICKS or self._believed_dead(
+                threat_id
+            ):
+                del self.threat_view[threat_id]
+                self._threat_sent.pop(threat_id, None)
+        return [c for c in fresh if c.threat_id in self.threat_view]
+
+    async def _share_threats(self) -> None:
+        obs = self.latest_observation
+        assert obs is not None
+        for contact in self.refresh_threat_view():
+            self._threat_sent[contact.threat_id] = contact
+            await self.broker.send(
+                Message(
+                    message_id=self._next_stable_id(
+                        self.agent_id, contact.threat_id, obs.tick, "DATALINK_THREAT"
+                    ),
+                    contract_id=None,
+                    tick=obs.tick,
+                    sender_id=self.agent_id,
+                    receiver_id=BROADCAST_ID,
+                    message_type="DATALINK_THREAT",
+                    target_id=contact.threat_id,
+                    threat_contacts=[contact.model_dump()],
+                )
+            )
+
+    def _on_datalink_threat(self, message: Message) -> None:
+        contact = ThreatContact.model_validate(message.threat_contacts[0])
+        if (
+            contact.observer_id == self.agent_id
+            or self._believed_dead(contact.threat_id)
+            or self._current_logical_tick() - contact.observed_tick
+            > config.DATALINK_CONTACT_TTL_TICKS
+        ):
+            return
+        self._store_threat(
+            contact.model_copy(
+                update={
+                    "source": "DATALINK",
+                    "confidence": contact.confidence
+                    * config.THREAT_DATALINK_CONFIDENCE_FACTOR,
+                }
+            )
+        )
+
+    def remembered_threats(self) -> list[ThreatContact]:
+        return [c for _id, (c, _tick) in sorted(self.threat_view.items())]
+
+    def known_threat_contacts(self) -> list[ThreatContact]:
+        """What this jet prices bids against: inbound missiles plus, with threat
+        memory on, every standing threat it remembers or was told about."""
+        obs = self.latest_observation
+        assert obs is not None
+        if not config.THREAT_MEMORY:
+            return _threat_contacts_from_observation(obs)
+        return merge_threat_contacts(
+            [*inbound_contacts(obs), *self.remembered_threats()]
+        )
 
     async def run(self) -> None:
         """Main loop: forever receive and dispatch. Cancel the wrapping Task to stop."""
@@ -400,6 +485,11 @@ class JetAgentRuntime:
             if existing is None or existing[1] <= message.tick:
                 assert message.target_info is not None
                 self.world_view[message.target_id] = (message.target_info, message.tick)
+                self._unserviced_since.setdefault(message.target_id, message.tick)
+            return
+        if message.message_type == "DATALINK_THREAT":
+            if config.THREAT_MEMORY:
+                self._on_datalink_threat(message)
             return
         if message.message_type == "RISK_UPDATE":
             contacts = [
@@ -413,6 +503,14 @@ class JetAgentRuntime:
             if message.contract_id == self.open_contract_id or self.role == "IDLE":
                 self._risk_context_hash = context_hash
                 self._risk_contacts = contacts
+            if (
+                config.RISK_NORMALISATION_ROUND
+                and self.role == "CONTRACTOR_PENDING"
+                and self._pending_bid is not None
+                and message.contract_id == self._pending_bid[0]
+                and context_hash != self._pending_bid[4]
+            ):
+                await self._reprice(context_hash, contacts)
             return
         if message.message_type == "CLAIM":
             self._on_claim(message)
@@ -462,12 +560,32 @@ class JetAgentRuntime:
         if self._negotiation_task is not None:
             self._negotiation_task.cancel()
 
+    def _need(self, target: TargetInfo) -> int:
+        """HP a CFP for ``target`` must cover: what is left, less rounds in the air.
+
+        Read from the freshest reading this jet has (its own sensor over a
+        datalink copy), never from the model.
+        """
+        if not config.AUCTION_RESERVATIONS:
+            return target.hp_remaining
+        obs = self.latest_observation
+        if obs is not None:
+            target = next(
+                (t for t in obs.known_targets if t.target_id == target.target_id), target
+            )
+        if target.unreserved_hp is None:
+            return target.hp_remaining
+        return min(target.hp_remaining, target.unreserved_hp)
+
     async def try_become_manager(self, target: TargetInfo) -> bool:
         """Call this when idle and aware of an unclaimed, un-destroyed target.
         Returns True if this agent won the race to manage it."""
         obs = self.latest_observation
         if self.role != "IDLE" or obs is None or target.hp_remaining <= 0:
             return False
+        need = self._need(target)
+        if need <= 0:
+            return False  # rounds already in the air cover what is left
         contract_id = self._next_stable_id(
             self.agent_id, target.target_id, obs.tick, "CONTRACT"
         )
@@ -482,7 +600,8 @@ class JetAgentRuntime:
         self.open_contract_id = contract_id
         self.managed_target_id = target.target_id
         self._cfp_round = 0
-        await self._broadcast_cfp_and_collect(target.hp_remaining)
+        self._cfp_raw_hp = target.hp_remaining
+        await self._broadcast_cfp_and_collect(need)
         return True
 
     # --- Phase 62 Part B: claims by message -------------------------------
@@ -719,25 +838,25 @@ class JetAgentRuntime:
                 if entry is not None and entry[0] == self.agent_id and (now - entry[2]) % period == 0 and now != entry[2]:
                     self._announce_claim(target_id)
 
-    async def _broadcast_cfp_and_collect(self, hp_needed: int) -> None:
-        self._cfp_round += 1
-        obs = self.latest_observation
-        assert obs is not None
-        self._collected_bids = []
-        contacts = _threat_contacts_from_observation(obs)
-        context_hash = stable_id(
+    def _risk_hash(self, obs: Observation, contacts: list[ThreatContact], *tag: str) -> str:
+        return stable_id(
             self.open_contract_id,
             self.managed_target_id,
             obs.tick,
             self._cfp_round,
             "RISK",
+            *tag,
             *[c.threat_id for c in contacts],
         )
+
+    async def _publish_risk(
+        self, obs: Observation, contacts: list[ThreatContact], context_hash: str
+    ) -> None:
+        """Phase 45: broadcast the normalized threat set bids are priced against."""
         self._risk_contacts = contacts
         self._risk_context_hash = context_hash
         if self.open_contract_id:
             self._risk_by_contract[self.open_contract_id] = (context_hash, contacts)
-        # Phase 45: broadcast normalized threat set before bids.
         await self.broker.send(
             Message(
                 message_id=self._next_stable_id(
@@ -753,66 +872,123 @@ class JetAgentRuntime:
                 threat_contacts=[c.model_dump() for c in contacts],
             )
         )
+
+    def _add_self_bid(
+        self,
+        obs: Observation,
+        hp_needed: int,
+        contacts: list[ThreatContact],
+        context_hash: str,
+        tag: str,
+    ) -> None:
+        """The manager bids on its own auction, priced like any other bidder."""
+        self._collected_bids = [b for b in self._collected_bids if b.sender_id != self.agent_id]
         already_committed = (
             self.committed_target_id == self.managed_target_id
             and self.committed_payload > 0
         )
-        if obs.total_payload_remaining > 0 and not already_committed:
-            target = next(
-                (
-                    t
-                    for t in self.effective_known_targets()
-                    if t.target_id == self.managed_target_id
+        if obs.total_payload_remaining <= 0 or already_committed:
+            return
+        target = next(
+            (
+                t
+                for t in self.effective_known_targets()
+                if t.target_id == self.managed_target_id
+            ),
+            None,
+        )
+        if target is None or target.target_id in self._undeliverable:
+            return
+        proposals = compute_bid_proposals(
+            obs,
+            target,
+            hp_needed=hp_needed,
+            threat_contacts=contacts,
+            context_hash=context_hash,
+            remembered=self.remembered_threats(),
+        )
+        if not proposals:
+            return
+        best = proposals[0]
+        self._collected_bids.append(
+            Message(
+                message_id=self._next_stable_id(
+                    self.agent_id, self.managed_target_id, obs.tick, tag
                 ),
-                None,
+                contract_id=self.open_contract_id,
+                tick=obs.tick,
+                sender_id=self.agent_id,
+                receiver_id=self.agent_id,
+                message_type="BID",
+                target_id=self.managed_target_id,
+                payload_offered=best.payload_offered,
+                bid_utility=float(best.utility.total),
+                weapon_type=best.weapon_type,  # type: ignore[arg-type]
+                context_hash=context_hash,
+                proposals=[p.model_dump() for p in proposals],
             )
-            if target is not None and target.target_id not in self._undeliverable:
-                proposals = compute_bid_proposals(
-                    obs,
-                    target,
-                    hp_needed=hp_needed,
-                    threat_contacts=contacts,
-                    context_hash=context_hash,
-                )
-                if proposals:
-                    best = proposals[0]
-                    self._collected_bids.append(
-                        Message(
-                            message_id=self._next_stable_id(
-                                self.agent_id,
-                                self.managed_target_id,
-                                obs.tick,
-                                "SELF_BID",
-                            ),
-                            contract_id=self.open_contract_id,
-                            tick=obs.tick,
-                            sender_id=self.agent_id,
-                            receiver_id=self.agent_id,
-                            message_type="BID",
-                            target_id=self.managed_target_id,
-                            payload_offered=best.payload_offered,
-                            bid_utility=float(best.utility.total),
-                            weapon_type=best.weapon_type,  # type: ignore[arg-type]
-                            context_hash=context_hash,
-                            proposals=[p.model_dump() for p in proposals],
-                        )
-                    )
-                    self._record_negotiation(
-                        {
-                            "event": "bid",
-                            "tick": obs.tick,
-                            "context_hash": context_hash,
-                            "contract_id": self.open_contract_id,
-                            "target_id": self.managed_target_id,
-                            "bidder_id": self.agent_id,
-                            "proposal_count": len(proposals),
-                            "flares_remaining": int(obs.flares_remaining),
-                            "flare_capacity": int(obs.flare_capacity),
-                            "best_utility": float(best.utility.total),
-                            "best_weapon": best.weapon_type,
-                            "status": "valid",
-                        }
-                    )
+        )
+        self._record_negotiation(
+            {
+                "event": "bid",
+                "tick": obs.tick,
+                "context_hash": context_hash,
+                "contract_id": self.open_contract_id,
+                "target_id": self.managed_target_id,
+                "bidder_id": self.agent_id,
+                "proposal_count": len(proposals),
+                "flares_remaining": int(obs.flares_remaining),
+                "flare_capacity": int(obs.flare_capacity),
+                "best_utility": float(best.utility.total),
+                "best_weapon": best.weapon_type,
+                "status": "valid",
+            }
+        )
+
+    async def _normalise(
+        self, obs: Observation, hp_needed: int, contacts: list[ThreatContact]
+    ) -> bool:
+        """Doc 20 §2 steps 2-3: fold in the contacts bidders returned and
+        rebroadcast the union. False (no second round) if nobody knew more."""
+        known = {c.threat_id for c in contacts}
+        extras: list[ThreatContact] = []
+        for bid in self._collected_bids:
+            if bid.sender_id == self.agent_id:
+                continue
+            extras += [
+                c
+                for c in (ThreatContact.model_validate(raw) for raw in bid.threat_contacts)
+                if c.threat_id not in known
+            ]
+        if not extras:
+            return False
+        union = merge_threat_contacts([*contacts, *extras])
+        context_hash = self._risk_hash(obs, union, "NORM")
+        await self._publish_risk(obs, union, context_hash)
+        self._add_self_bid(obs, hp_needed, union, context_hash, "SELF_REBID")
+        self._record_negotiation(
+            {
+                "event": "normalisation",
+                "tick": obs.tick,
+                "context_hash": context_hash,
+                "contract_id": self.open_contract_id,
+                "target_id": self.managed_target_id,
+                "added_contact_ids": sorted({c.threat_id for c in extras}),
+            }
+        )
+        return True
+
+    async def _broadcast_cfp_and_collect(self, hp_needed: int) -> None:
+        self._cfp_round += 1
+        obs = self.latest_observation
+        assert obs is not None
+        self._collected_bids = []
+        contacts = self.known_threat_contacts()
+        context_hash = self._risk_hash(obs, contacts)
+        await self._publish_risk(obs, contacts, context_hash)
+        self._add_self_bid(obs, hp_needed, contacts, context_hash, "SELF_BID")
+        # Rounds already in the air are reserved: the CFP asks for the rest.
+        raw_hp = self._cfp_raw_hp if config.AUCTION_RESERVATIONS else hp_needed
         cfp = Message(
             message_id=self._next_stable_id(
                 self.agent_id, self.managed_target_id, obs.tick, "CFP"
@@ -824,8 +1000,8 @@ class JetAgentRuntime:
             message_type="CFP",
             target_id=self.managed_target_id,
             hp_remaining=hp_needed,
-            raw_hp=hp_needed,
-            reserved_hp=0,
+            raw_hp=raw_hp,
+            reserved_hp=max(0, raw_hp - hp_needed),
             context_hash=context_hash,
             threat_contacts=[c.model_dump() for c in contacts],
         )
@@ -837,13 +1013,18 @@ class JetAgentRuntime:
                 "context_hash": context_hash,
                 "contract_id": self.open_contract_id,
                 "target_id": self.managed_target_id,
-                "raw_hp": int(hp_needed),
+                "raw_hp": int(raw_hp),
                 "unreserved_hp": int(hp_needed),
                 "threat_contact_ids": [c.threat_id for c in contacts],
             }
         )
         if not await self._await_bid_window():
             return
+        if config.RISK_NORMALISATION_ROUND and await self._normalise(
+            obs, hp_needed, contacts
+        ):
+            if not await self._await_bid_window():
+                return
         if self._claim_lost_mid_negotiation():
             await self._abandon_negotiation()
             return
@@ -894,72 +1075,29 @@ class JetAgentRuntime:
 
     async def _resolve_contract(self, hp_needed: int) -> None:
         assert self.latest_observation is not None
-        # Phase 45: convert BID messages into proposals for award selection.
-        from wraithnet.bid_schemas import (
-            AttackPlanSummary,
-            BidRiskBreakdownModel,
-            BidUtilityBreakdownModel,
-            BidderStateSnapshot,
-        )
-
-        proposals: list[BidProposal] = []
-        for bid in self._collected_bids:
-            if bid.proposals:
-                for raw in bid.proposals:
-                    proposals.append(BidProposal.model_validate(raw))
-                continue
-            util = float(bid.bid_utility or 0.0)
-            weapon = str(bid.weapon_type or "JDAM")
-            offered = int(bid.payload_offered or 1)
-            catalog = config.WEAPON_CATALOG.get(weapon)  # type: ignore[arg-type]
-            damage = int(catalog.damage_per_hit) if catalog is not None else 1
-            proposals.append(
-                BidProposal(
-                    bidder_id=bid.sender_id,
-                    weapon_type=weapon,
-                    payload_offered=offered,
-                    plan=AttackPlanSummary(
-                        weapon_type=weapon,
-                        launch_xy=(0.0, 0.0),
-                        launch_altitude=0.0,
-                        estimated_ticks_to_launch=0,
-                        estimated_ticks_to_impact=1,
-                    ),
-                    bidder_state=BidderStateSnapshot(
-                        agent_id=bid.sender_id,
-                        position=(0.0, 0.0),
-                        altitude=0.0,
-                        heading_deg=0.0,
-                        velocity=0.0,
-                        hp=3,
-                        hp_max=3,
-                        flares_remaining=0,
-                        flare_capacity=0,
-                    ),
-                    risk=BidRiskBreakdownModel(
-                        ir_risk=0.0, radar_risk=0.0, gun_risk=0.0, combined=0.0
-                    ),
-                    utility=BidUtilityBreakdownModel(
-                        capability=1.0,
-                        reach=1.0,
-                        survival=1.0,
-                        recovery=1.0,
-                        total=util,
-                    ),
-                    normalized_context_hash=bid.context_hash or "",
-                    expected_damage_milli=offered * damage * 1000,
-                )
-            )
-
         context_hash = self._risk_context_hash or ""
         if self.open_contract_id and self.open_contract_id in self._risk_by_contract:
             context_hash = self._risk_by_contract[self.open_contract_id][0]
+        # One bid per bidder: the one priced against the final context if it sent
+        # one (a rebid), whatever order the radio delivered them in.
+        latest: dict[str, Message] = {}
+        for bid in sorted(self._collected_bids, key=lambda b: b.message_id):
+            held = latest.get(bid.sender_id)
+            if held is None or (bid.context_hash == context_hash) >= (
+                held.context_hash == context_hash
+            ):
+                latest[bid.sender_id] = bid
+        collected = [latest[sender] for sender in sorted(latest)]
+        proposals = [
+            BidProposal.model_validate(raw) for bid in collected for raw in bid.proposals
+        ]
+        raw_hp = self._cfp_raw_hp if config.AUCTION_RESERVATIONS else int(hp_needed)
         award = select_winning_bids(
             proposals,
             AwardContext(
                 target_id=str(self.managed_target_id),
-                raw_hp=int(hp_needed),
-                reserved_hp=0,
+                raw_hp=raw_hp,
+                reserved_hp=max(0, raw_hp - int(hp_needed)),
                 unreserved_hp=int(hp_needed),
                 context_hash=context_hash,
                 current_tick=int(self.latest_observation.tick),
@@ -974,7 +1112,7 @@ class JetAgentRuntime:
         else:
             remaining = int(math.ceil((need_milli - covered_milli) / 1000.0))
 
-        if not self._collected_bids:
+        if not collected:
             # Another round this tick would hear the same silence.
             self._release_claim(self.managed_target_id)
             self._record_negotiation(
@@ -995,6 +1133,7 @@ class JetAgentRuntime:
             return
 
         if award.accepted:
+            self._unserviced_since[self.managed_target_id] = self.latest_observation.tick
             self._record_negotiation(
                 {
                     "event": "award",
@@ -1012,15 +1151,7 @@ class JetAgentRuntime:
                             "risk": float(p.risk.combined),
                             "flares_remaining": int(p.bidder_state.flares_remaining),
                             "flare_capacity": int(p.bidder_state.flare_capacity),
-                            "flare_readiness": flare_readiness(
-                                flares_remaining=int(p.bidder_state.flares_remaining),
-                                flare_capacity=int(p.bidder_state.flare_capacity),
-                                flare_cooldown_remaining=int(
-                                    p.bidder_state.flare_cooldown_remaining
-                                ),
-                                ticks_to_first_ir_encounter=None,
-                                frame_flare_cooldown_ticks=2,
-                            ),
+                            "flare_readiness": float(p.bidder_state.flare_readiness),
                         }
                         for p in award.accepted
                     ],
@@ -1046,7 +1177,7 @@ class JetAgentRuntime:
             )
 
         for bid in sorted(
-            self._collected_bids, key=lambda b: (-(b.bid_utility or 0.0), b.sender_id)
+            collected, key=lambda b: (-(b.bid_utility or 0.0), b.sender_id)
         ):
             winner = accepted_by_bidder.get(bid.sender_id)
             if bid.sender_id == self.agent_id:
@@ -1137,40 +1268,67 @@ class JetAgentRuntime:
             context_hash = cfp.context_hash or context_hash
         if cfp.contract_id:
             self._risk_by_contract[cfp.contract_id] = (context_hash, contacts)
-        bid = compute_bid(
-            obs,
-            target,
-            hp_needed=cfp.hp_remaining,
-            threat_contacts=contacts,
-            context_hash=context_hash,
+        known = {c.threat_id for c in contacts}
+        # Doc 20 §2 step 2: tell the manager what its CFP lacked.
+        extras = (
+            [c for c in self.remembered_threats() if c.threat_id not in known]
+            if config.RISK_NORMALISATION_ROUND
+            else []
         )
-        if bid is None:
-            return
+        # Claim the role before the first await so a second CFP cannot also win us.
+        self.role = "CONTRACTOR_PENDING"
+        self.pending_bid_since_tick = obs.tick
+        self._pending_bid = (
+            str(cfp.contract_id), cfp.target_id, int(cfp.hp_remaining),
+            cfp.sender_id, context_hash,
+        )
+        if not await self._send_bid(
+            cfp.contract_id, target, int(cfp.hp_remaining), cfp.sender_id,
+            contacts, context_hash, "BID", extras,
+        ):
+            self.role = "IDLE"
+            self.pending_bid_since_tick = None
+
+    async def _send_bid(
+        self,
+        contract_id: str | None,
+        target: TargetInfo,
+        hp_needed: int,
+        manager_id: str,
+        contacts: list[ThreatContact],
+        context_hash: str,
+        tag: str,
+        extras: list[ThreatContact],
+    ) -> bool:
+        obs = self.latest_observation
+        assert obs is not None
         proposals = compute_bid_proposals(
             obs,
             target,
-            hp_needed=cfp.hp_remaining,
+            hp_needed=hp_needed,
             threat_contacts=contacts,
             context_hash=context_hash,
+            remembered=self.remembered_threats(),
         )
-        utility, payload_offered, weapon_type = bid
-        self.role = "CONTRACTOR_PENDING"
-        self.pending_bid_since_tick = obs.tick
+        if not proposals:
+            return False
+        best = proposals[0]
         await self.broker.send(
             Message(
                 message_id=self._next_stable_id(
-                    self.agent_id, cfp.target_id, obs.tick, "BID"
+                    self.agent_id, target.target_id, obs.tick, tag
                 ),
-                contract_id=cfp.contract_id,
+                contract_id=contract_id,
                 tick=obs.tick,
                 sender_id=self.agent_id,
-                receiver_id=cfp.sender_id,
+                receiver_id=manager_id,
                 message_type="BID",
-                target_id=cfp.target_id,
-                payload_offered=payload_offered,
-                bid_utility=utility,
-                weapon_type=weapon_type,  # type: ignore[arg-type]
+                target_id=target.target_id,
+                payload_offered=best.payload_offered,
+                bid_utility=float(best.utility.total),
+                weapon_type=best.weapon_type,  # type: ignore[arg-type]
                 context_hash=context_hash,
+                threat_contacts=[c.model_dump() for c in extras],
                 proposals=[p.model_dump() for p in proposals],
             )
         )
@@ -1179,16 +1337,31 @@ class JetAgentRuntime:
                 "event": "bid",
                 "tick": obs.tick,
                 "context_hash": context_hash,
-                "contract_id": cfp.contract_id,
-                "target_id": cfp.target_id,
+                "contract_id": contract_id,
+                "target_id": target.target_id,
                 "bidder_id": self.agent_id,
                 "proposal_count": len(proposals),
                 "flares_remaining": int(obs.flares_remaining),
                 "flare_capacity": int(obs.flare_capacity),
-                "best_utility": float(utility),
-                "best_weapon": weapon_type,
+                "best_utility": float(best.utility.total),
+                "best_weapon": best.weapon_type,
                 "status": "valid",
             }
+        )
+        return True
+
+    async def _reprice(self, context_hash: str, contacts: list[ThreatContact]) -> None:
+        """Doc 20 §2 step 4: the manager rebroadcast the union; bid again once."""
+        assert self._pending_bid is not None
+        contract_id, target_id, hp_needed, manager_id, _old = self._pending_bid
+        target = next(
+            (t for t in self.effective_known_targets() if t.target_id == target_id), None
+        )
+        if target is None or target.hp_remaining <= 0:
+            return
+        self._pending_bid = (contract_id, target_id, hp_needed, manager_id, context_hash)
+        await self._send_bid(
+            contract_id, target, hp_needed, manager_id, contacts, context_hash, "REBID", []
         )
 
     def _commit(
@@ -1223,6 +1396,8 @@ class JetAgentRuntime:
         ttl = config.CONTRACTOR_PENDING_TTL_TICKS
         if self.broker.latency_ticks > 0:
             ttl += self._bid_window_ticks() + self.broker.latency_ticks
+            if config.RISK_NORMALISATION_ROUND:
+                ttl += self._bid_window_ticks()
         if (
             obs is not None
             and obs.tick - self.pending_bid_since_tick > ttl
@@ -1298,6 +1473,8 @@ class JetAgentRuntime:
 
         if self.role != "IDLE":
             return  # busy; do not force-interrupt (Phase 8 scope)
+        if self._need(target) <= 0:
+            return  # rounds already in the air cover what is left
 
         self.role = "MANAGER"
         self.managed_target_id = target_id
@@ -1307,7 +1484,8 @@ class JetAgentRuntime:
             self.agent_id, target_id, tick, "REOPEN"
         )
         self._cfp_round = 0
-        await self._broadcast_cfp_and_collect(target.hp_remaining)
+        self._cfp_raw_hp = target.hp_remaining
+        await self._broadcast_cfp_and_collect(self._need(target))
 
     def begin_rtb(self, reason: str = "BINGO") -> None:
         """Called once, the tick bingo fuel is first crossed. Idempotent — a
@@ -1463,7 +1641,10 @@ class JetAgentRuntime:
 
     def _cruise_altitude(self, obs: Observation) -> float:
         """Transit/egress altitude (tactical band, see ``transit_altitude``)."""
-        return transit_altitude(obs, self.effective_known_targets())
+        guns = (
+            nearby_guns(obs, self.remembered_threats()) if config.THREAT_MEMORY else ()
+        )
+        return transit_altitude(obs, self.effective_known_targets(), guns)
 
     def _run_in_altitude(
         self, obs: Observation, weapon: config.WeaponSpec, distance: float
@@ -1778,6 +1959,15 @@ class JetAgentRuntime:
         )
         return self._with_defense(intent, obs)
 
+    def _open_order(self, target: TargetInfo) -> tuple:
+        """Required first, then objective priority, oldest unserviced, target id."""
+        return (
+            not target.objective_required,
+            -target.objective_priority,
+            self._unserviced_since.get(target.target_id, 0),
+            target.target_id,
+        )
+
     async def scan_and_negotiate(self) -> None:
         """Call once per tick when IDLE: look for an unclaimed, live target and
         try to manage it.
@@ -1797,15 +1987,19 @@ class JetAgentRuntime:
         obs = self.latest_observation
         if self._reopen:
             self._remember_identified()
-        while self._reopen:
-            target_id = min(self._reopen)
-            self._reopen.discard(target_id)
+        for target_id in sorted(self._reopen):
             target = self._identified.get(target_id)
             if target is None or target.hp_remaining <= 0:
+                self._reopen.discard(target_id)
                 continue
             claim = self._live_claim(target_id) if config.RADIO_CLAIMS else None
             if claim is not None and claim[0] != self.agent_id:
+                self._reopen.discard(target_id)
                 continue  # someone else took it over meanwhile
+            need = self._need(target)
+            if need <= 0:
+                continue  # in-flight rounds cover it; stay queued in case they miss
+            self._reopen.discard(target_id)
             self.role = "MANAGER"
             self.managed_target_id = target_id
             self.open_contract_id = self._next_stable_id(
@@ -1815,9 +2009,13 @@ class JetAgentRuntime:
                 self.claims[target_id] = (self.agent_id, self.open_contract_id, obs.tick, obs.tick)
                 self._announce_claim(target_id)
             self._cfp_round = 0
-            await self._broadcast_cfp_and_collect(target.hp_remaining)
+            self._cfp_raw_hp = target.hp_remaining
+            await self._broadcast_cfp_and_collect(need)
             return
-        for target in self.effective_known_targets():
+        targets = self.effective_known_targets()
+        if config.TARGET_ORDERING:
+            targets = sorted(targets, key=self._open_order)
+        for target in targets:
             if target.hp_remaining <= 0:
                 continue
             # Live claim check: Observation.claimed is a tick-start snapshot and
