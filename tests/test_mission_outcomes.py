@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from wraithnet import config
+from wraithnet.behaviours import BEHAVIOURS
 from wraithnet.bridge import WraithNetBridge
 from wraithnet.generation_presets import parameters_for_preset
 from wraithnet.geometry import is_in_firing_arc
@@ -108,6 +109,10 @@ def tick_invariant_violations(bridge, runtimes, poses, fuel_before, strikes_befo
     for aid, agent in bridge.agents.items():
         if agent.role == "RTB" and agent.committed_target_id is not None:
             bad.append(f"t{tick}: {aid} is RTB and committed to {agent.committed_target_id}")
+        if agent.situation is not None:
+            applying = [b.name for b in BEHAVIOURS if b.applies(agent.situation)]
+            if applying != [agent.behaviour]:
+                bad.append(f"t{tick}: {aid} behaviours applying {applying}, flew {agent.behaviour}")
 
     for tid, claim in bridge.broker.open_contracts.items():
         if claim["manager_id"] not in bridge.agents:

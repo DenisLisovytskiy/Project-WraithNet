@@ -39,17 +39,11 @@ from wraithnet.threat_picture import (
     site_contacts,
 )
 from wraithnet.altitude_tactics import climb_rate, pitch_lag_ticks, transit_altitude
+from wraithnet.behaviours import BEHAVIOURS, Situation
 from wraithnet.broker import MessageBroker
 from wraithnet.config import BROADCAST_ID
 from wraithnet.tour import best_insertion, tour_length
-from wraithnet.geometry import angular_distance, bearing_to, is_in_firing_arc
-from wraithnet.weapons_release import (
-    attack_altitude,
-    needed_attitude_for_release,
-    release_attitude_ok,
-    release_reachable,
-    weapon_has_attitude_envelope,
-)
+from wraithnet.weapons_release import attack_altitude, release_reachable
 from wraithnet.schemas import ActionIntent, InboundThreat, Message, Observation, TargetInfo
 
 MAX_CFP_ROUNDS = 5  # defensive cap so a manager can't re-broadcast forever
@@ -204,6 +198,10 @@ class JetAgentRuntime:
         self._bid_deadline_tick: int | None = None
 
         self.role: str = "IDLE"
+        # Phase 65: the behaviour that flew the last tick, and the situation it
+        # was chosen in (tests check that exactly one behaviour applied).
+        self.behaviour: str | None = None
+        self.situation: Situation | None = None
         self.rtb_reason: str | None = None
         self.latest_observation: Observation | None = None
         # target_id -> (info, last_updated_tick); Phase 7 fog-of-war memory
@@ -2115,119 +2113,32 @@ class JetAgentRuntime:
                 data["desired_roll_deg"] = None
         return ActionIntent(**data)
 
-    def decide_intent(self) -> ActionIntent:
-        """Pure function of current state + latest_observation. Phase 4's
-        Bridge calls this once per tick per agent to get its next ActionIntent."""
-        obs = self.latest_observation
-        assert obs is not None
-        cruise_alt = self._cruise_altitude(obs)
-        if self.role == "RTB":
-            bearing = bearing_to(obs.current_position, obs.home_base)
-            frame = config.JET_FRAME_CATALOG[obs.frame_type]
-            turn_r = frame.max_speed / math.radians(frame.turn_rate_deg_per_tick)
-            error = math.radians((bearing - obs.current_heading + 180.0) % 360.0 - 180.0)
-            if math.dist(obs.current_position, obs.home_base) < 2.0 * turn_r * abs(math.sin(error)):
-                # Base inside the turning circle: a max-rate turn would orbit it
-                # forever, so open the range on the current heading first.
-                bearing = obs.current_heading
-            # Phase 53: level pitch; altitude eases via Phase 51 recovery override
-            # on short final (world forces pitch→0 / RECOVERY_ALTITUDE).
-            intent = ActionIntent(
-                agent_id=self.agent_id,
-                tick=obs.tick,
-                action_type="MOVE",
-                target_position=obs.home_base,
-                desired_heading=bearing,
-                desired_pitch_deg=0.0,
-                desired_altitude=cruise_alt,
+    def _live_commitment(self, obs: Observation) -> TargetInfo | None:
+        """The target of the head commitment, ending those that cannot go on
+        (and moving to the next) until one can or none is left."""
+        while self.committed_target_id is not None:
+            # The contact can expire from world_view on the way in; keep flying to
+            # where it was (the strike itself still needs a direct sensor contact).
+            self._remember_identified()
+            target = next(
+                (
+                    t
+                    for t in self.effective_known_targets()
+                    if t.target_id == self.committed_target_id
+                ),
+                self._identified.get(self.committed_target_id),
             )
-            return self._with_defense(intent, obs)
-        if self.committed_target_id is None:
-            # Mission brief: transit toward incomplete DESTROY subjects until
-            # sensors acquire them, then orbit on station. Hold only when no
-            # brief remains.
-            waypoints, unidentified = self._hunt(obs)
-            if waypoints:
-                nearest = min(
-                    waypoints, key=lambda p: math.dist(obs.current_position, p)
+            if not (
+                target is None
+                or target.hp_remaining <= 0
+                or self.committed_payload <= 0
+                or self.committed_weapon_type is None
+                or not release_reachable(
+                    config.WEAPON_CATALOG[self.committed_weapon_type],
+                    target.min_overflight_altitude,
                 )
-                frame = config.JET_FRAME_CATALOG[obs.frame_type]
-                orbit_r = config.LOITER_RADIUS_TURN_RADII * frame.max_speed / math.radians(
-                    frame.turn_rate_deg_per_tick
-                )
-                distance = math.dist(obs.current_position, nearest)
-                if distance <= orbit_r / config.LOITER_RADIUS_TURN_RADII:
-                    self._overflown.add(nearest)
-                # Terrain can hide a target from the orbit: overfly first, and
-                # again whenever a contact is needed to open an auction on it.
-                in_contact = any(
-                    math.dist(nearest, info.position) <= 1.0
-                    for info, _tick in self.world_view.values()
-                )
-                needs_contact = any(
-                    t.hp_remaining > 0
-                    and math.dist(nearest, t.position) <= 1.0
-                    and self._can_deliver(obs, t)
-                    and not self._is_claimed(t.target_id)
-                    and not self._backing_off(t.target_id)
-                    for t in self._identified.values()
-                )
-                if distance <= 1.5 * orbit_r and (
-                    in_contact or (nearest in self._overflown and not needs_contact)
-                ):
-                    # On station: fly a wide orbit tangent to the circle,
-                    # biased inward/outward by the radial error.
-                    err = max(-1.0, min(1.0, (distance - orbit_r) / orbit_r))
-                    bearing = bearing_to(obs.current_position, nearest)
-                    intent = ActionIntent(
-                        agent_id=self.agent_id,
-                        tick=obs.tick,
-                        action_type="IDLE",
-                        desired_heading=(bearing + 90.0 - 60.0 * err) % 360.0,
-                        desired_pitch_deg=0.0,
-                        desired_altitude=cruise_alt,
-                        speed_fraction=config.LOITER_SPEED_FRACTION,
-                    )
-                    return self._with_defense(intent, obs)
-                intent = ActionIntent(
-                    agent_id=self.agent_id,
-                    tick=obs.tick,
-                    action_type="MOVE",
-                    target_position=nearest,
-                    desired_heading=bearing_to(obs.current_position, nearest),
-                    desired_pitch_deg=0.0,
-                    desired_altitude=cruise_alt,
-                )
-                return self._with_defense(intent, obs)
-            intent = ActionIntent(
-                agent_id=self.agent_id,
-                tick=obs.tick,
-                action_type="IDLE",
-                desired_pitch_deg=0.0,
-                desired_altitude=cruise_alt,
-            )
-            return self._with_defense(intent, obs)
-        # The contact can expire from world_view on the way in; keep flying to
-        # where it was (the strike itself still needs a direct sensor contact).
-        self._remember_identified()
-        target = next(
-            (
-                t
-                for t in self.effective_known_targets()
-                if t.target_id == self.committed_target_id
-            ),
-            self._identified.get(self.committed_target_id),
-        )
-        if (
-            target is None
-            or target.hp_remaining <= 0
-            or self.committed_payload <= 0
-            or self.committed_weapon_type is None
-            or not release_reachable(
-                config.WEAPON_CATALOG[self.committed_weapon_type],
-                target.min_overflight_altitude,
-            )
-        ):
+            ):
+                return target
             if (
                 target is not None
                 and target.hp_remaining > 0
@@ -2249,134 +2160,21 @@ class JetAgentRuntime:
             self.committed_target_id = None
             self.committed_weapon_type = None
             self._advance()
-            # Fall through to the next task, briefed-seek or IDLE by re-entry.
-            return self.decide_intent()
-        distance = math.dist(obs.current_position, target.position)
-        # Safety: never STRIKE a memory-only target — must be directly sensing it.
-        directly_sensed = any(t.target_id == target.target_id for t in obs.known_targets)
-        weapon = config.WEAPON_CATALOG[self.committed_weapon_type]
-        bearing = bearing_to(obs.current_position, target.position)
-        # Transit high/low by threat picture; unguided weapons descend late.
-        run_in_alt = self._run_in_altitude(obs, weapon, distance)
-        gated = weapon_has_attitude_envelope(weapon)
-        delivery = (
-            needed_attitude_for_release(
-                weapon, obs.current_pitch_deg, obs.current_roll_deg
-            )
-            if gated
-            else None
-        )
-        in_range = distance <= weapon.range
-        if in_range and directly_sensed:
-            in_arc = is_in_firing_arc(
-                obs.current_heading,
-                obs.current_position,
-                target.position,
-                weapon.firing_arc_deg,
-            )
-            if in_arc:
-                ok_att, _reason = release_attitude_ok(
-                    weapon,
-                    pitch_deg=obs.current_pitch_deg,
-                    roll_deg=obs.current_roll_deg,
-                    altitude=obs.current_altitude,
-                )
-                if not ok_att:
-                    # Phase 53: roll upright / pitch legally before STRIKE/LAUNCH.
-                    att = delivery or needed_attitude_for_release(
-                        weapon, obs.current_pitch_deg, obs.current_roll_deg
-                    )
-                    intent = ActionIntent(
-                        agent_id=self.agent_id,
-                        tick=obs.tick,
-                        action_type="IDLE",
-                        desired_heading=bearing,
-                        desired_pitch_deg=att.desired_pitch_deg,
-                        desired_roll_deg=att.desired_roll_deg,
-                        desired_altitude=run_in_alt,
-                    )
-                    return self._with_defense(intent, obs)
-                self.committed_payload -= 1
-                # Phase 38: guided weapons emit LAUNCH; direct-fire stays STRIKE.
-                action = (
-                    "LAUNCH" if weapon.guidance != "NONE" else "STRIKE"
-                )
-                fire_kwargs: dict = {
-                    "agent_id": self.agent_id,
-                    "tick": obs.tick,
-                    "action_type": action,
-                    "target_id": target.target_id,
-                    "weapon_type": self.committed_weapon_type,
-                    # Keep nose on target while the world advances airspeed.
-                    "desired_heading": bearing,
-                }
-                if delivery is not None:
-                    fire_kwargs["desired_pitch_deg"] = delivery.desired_pitch_deg
-                    fire_kwargs["desired_roll_deg"] = delivery.desired_roll_deg
-                intent = ActionIntent(**fire_kwargs)
-                return self._with_defense(intent, obs)
-            # In range but not pointed at the target yet: turn toward it this
-            # tick instead of striking. Still in position, just not yet able
-            # to fire — does not consume payload, does not lose the contract.
-            # Line up delivery attitude while rotating to bear (gated weapons).
-            bear_kwargs: dict = {
-                "agent_id": self.agent_id,
-                "tick": obs.tick,
-                "action_type": "IDLE",
-                "desired_heading": bearing,
-                "desired_altitude": run_in_alt,
-            }
-            if delivery is not None:
-                bear_kwargs["desired_pitch_deg"] = delivery.desired_pitch_deg
-                bear_kwargs["desired_roll_deg"] = delivery.desired_roll_deg
-            intent = ActionIntent(**bear_kwargs)
-            return self._with_defense(intent, obs)
-        if distance <= 1e-9:
-            # Coincident with remembered coords but no live sense — hold the
-            # waypoint so the next tick can reacquire without a /0 gate.
-            intent = ActionIntent(
-                agent_id=self.agent_id,
-                tick=obs.tick,
-                action_type="MOVE",
-                target_position=target.position,
-                desired_heading=bearing,
-                desired_pitch_deg=0.0,
-                desired_altitude=run_in_alt,
-            )
-            return self._with_defense(intent, obs)
-        # Close on a release gate just inside weapon range (not the target
-        # centroid). High max_speed vs short JDAM/AGM65 ranges would otherwise
-        # overshoot the envelope in one MOVE and never pickle.
-        ux = (obs.current_position[0] - target.position[0]) / distance
-        uy = (obs.current_position[1] - target.position[1]) / distance
-        gate_standoff = max(weapon.range * 0.5, 1e-3)
-        gate = (
-            target.position[0] + ux * gate_standoff,
-            target.position[1] + uy * gate_standoff,
-        )
-        # A gate well off the nose and inside the turn circle can't be reached
-        # by turning — the jet would orbit it forever. Extend straight out to
-        # two turn radii, then come back around for a straight-in run.
-        frame = config.JET_FRAME_CATALOG[obs.frame_type]
-        turn_radius = frame.max_speed / math.radians(frame.turn_rate_deg_per_tick)
-        heading = bearing
-        if (
-            distance < 2.0 * turn_radius
-            and angular_distance(obs.current_heading, bearing) > 90.0
-        ):
-            heading = obs.current_heading
-        # En route: level pitch + cruise altitude (Phase 51 wings-level ease).
-        # Leave roll unset so bank-assist can help the turn toward the gate.
-        intent = ActionIntent(
-            agent_id=self.agent_id,
-            tick=obs.tick,
-            action_type="MOVE",
-            target_position=gate,
-            desired_heading=heading,
-            desired_pitch_deg=0.0,
-            desired_altitude=run_in_alt,
-        )
-        return self._with_defense(intent, obs)
+        return None
+
+    def decide_intent(self) -> ActionIntent:
+        """Pure function of current state + latest_observation. Phase 4's
+        Bridge calls this once per tick per agent to get its next ActionIntent.
+
+        Phase 65: the first applicable behaviour (``wraithnet.behaviours``)
+        flies the tick; defence rides on top of whichever it was."""
+        obs = self.latest_observation
+        assert obs is not None
+        target = None if self.role == "RTB" else self._live_commitment(obs)
+        self.situation = Situation(self, obs, self._cruise_altitude(obs), target)
+        behaviour = next(b for b in BEHAVIOURS if b.applies(self.situation))
+        self.behaviour = behaviour.name
+        return self._with_defense(behaviour.intent(self.situation), obs)
 
     def _open_order(self, target: TargetInfo) -> tuple:
         """Required first, then objective priority, oldest unserviced, target id."""
