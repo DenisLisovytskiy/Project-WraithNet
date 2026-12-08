@@ -1047,6 +1047,20 @@ PRECEDENCE_DEFER_TICKS: int = 20
 # Part E: managing an auction no longer sets the flying role to MANAGER.
 MANAGER_NOT_A_ROLE: bool = False
 
+# Phase 65 Part B: run-in, seek and recovery fly a route around the threat
+# envelopes the jet knows (THREAT_MEMORY brings in SAM sites), bids price that
+# route, and the bingo and bid fuel checks use its length. Cost of an edge is its
+# length x (1 + ROUTE_RISK_WEIGHT x exposure); weight 0 is the straight line.
+ROUTE_PLANNING: bool = False
+ROUTE_RISK_WEIGHT: float = 8.0
+# Lattice cell as a fraction of the slowest airframe's turn radius.
+ROUTE_CELL_TURN_RADII: float = 0.75
+# Fuel checks plan the route only when the fuel is under this multiple of what
+# the straight line needs; a detour round an envelope is never that long.
+ROUTE_DETOUR_BOUND: float = 2.0
+# Envelopes are planned around this much wider than they are.
+ROUTE_ENVELOPE_MARGIN: float = 2.0
+
 
 
 # --- Jet health / SAM (Phase 8) ---

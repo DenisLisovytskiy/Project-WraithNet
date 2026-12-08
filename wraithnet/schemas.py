@@ -260,6 +260,8 @@ class Observation(BaseModel):
 
     # Battlespace diagonal for CNP distance normalization (scenario-aware).
     map_diagonal: float = Field(default=MAX_GRID_DISTANCE, gt=0.0)
+    # Phase 65: the battlespace's width and height, for planning routes inside it.
+    map_extent: tuple[float, float] = (_config.GRID_WIDTH, _config.GRID_HEIGHT)
     altitude_rules: AltitudeRules = Field(default_factory=AltitudeRules)
 
 
