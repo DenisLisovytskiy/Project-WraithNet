@@ -39,10 +39,15 @@ def sam_low_level_radius(frame: config.JetFrameSpec, rules: AltitudeRules) -> fl
     return config.WEAPON_CATALOG["SAM_RADAR"].range + frame.max_speed * descent_ticks
 
 
-def transit_altitude(obs: Observation, known_targets: list[TargetInfo]) -> float:
+def transit_altitude(
+    obs: Observation,
+    known_targets: list[TargetInfo],
+    remembered_guns: Sequence[ThreatContact] = (),
+) -> float:
     """Tactical altitude band for transit/egress from the known threat picture.
 
-    Known guns: climb over the highest ceiling (guns kill low). Approaching a
+    Known guns (seen now or ``remembered_guns``): climb over the highest ceiling
+    (guns kill low). Approaching a
     live SAM site: go low — the world floor holds terrain clearance and
     surface radar loses jets below the scenario's radar clutter floor.
     Otherwise cruise, where sensors see over buildings.
@@ -53,6 +58,10 @@ def transit_altitude(obs: Observation, known_targets: list[TargetInfo]) -> float
         float(g.altitude_ceiling)
         for g in obs.observed_gun_threats
         if g.altitude_ceiling is not None
+    ] + [
+        float(c.altitude_ceiling)
+        for c in remembered_guns
+        if c.altitude_ceiling is not None
     ]
     if ceilings:
         return max(cruise, max(ceilings) + obs.altitude_rules.gun_ceiling_margin)

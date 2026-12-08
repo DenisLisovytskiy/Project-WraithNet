@@ -210,49 +210,115 @@ def legacy_compatible_utility(
     )
 
 
+# One flown leg: start, end, altitude (None = altitude-blind).
+RouteLeg = tuple[tuple[float, float], tuple[float, float], "float | None"]
+
+
+def route_samples(
+    route: Sequence[RouteLeg], step: float
+) -> list[tuple[float, float, float | None]]:
+    """Points every ``step`` units along the legs, at each segment's midpoint."""
+    samples: list[tuple[float, float, float | None]] = []
+    for start, end, altitude in route:
+        length = math.dist(start, end)
+        n = max(1, int(math.ceil(length / max(step, 1e-9))))
+        for i in range(n):
+            f = (i + 0.5) / n
+            samples.append(
+                (
+                    start[0] + (end[0] - start[0]) * f,
+                    start[1] + (end[1] - start[1]) * f,
+                    altitude,
+                )
+            )
+    return samples
+
+
 def exposure_from_threat_contacts(
     contacts: Sequence[ThreatContact] | Sequence[object],
     *,
     planned_altitude: float | None = None,
+    route: Sequence[RouteLeg] | None = None,
 ) -> tuple[float, float, float]:
+    """(ir, radar, gun) exposure in [0, 1].
+
+    Without ``route`` each kind takes its strongest contact, wherever it is.
+    With a route, a contact that has an envelope counts for the fraction of the
+    sampled route inside it and under its ceiling; the contacts of one kind
+    combine as independent chances.
+    """
+    samples = route_samples(route, config.ROUTE_SAMPLE_STEP) if route else None
     ir = 0.0
     radar = 0.0
     gun = 0.0
+    miss = [1.0, 1.0, 1.0]
     for c in contacts:
         kind = str(getattr(c, "kind", "") or "")
         readiness = float(getattr(c, "readiness", 1.0) or 1.0)
         conf = float(getattr(c, "confidence", 1.0) or 1.0)
         weight = clamp01(readiness * conf)
+        is_gun = kind in ("GUN_AAA", "GUN_CIWS") or "GUN" in kind
         if kind in ("IR_MISSILE",) or "IR" in kind:
-            ir = max(ir, weight)
+            slot = 0
         elif kind in ("RADAR_MISSILE", "SAM_SITE") or "RADAR" in kind:
-            radar = max(radar, weight)
-        elif kind in ("GUN_AAA", "GUN_CIWS") or "GUN" in kind:
+            slot = 1
+        elif is_gun:
+            slot = 2
+        else:
+            continue
+        ceiling = getattr(c, "altitude_ceiling", None)
+        reach = getattr(c, "engagement_range", None)
+        if samples is not None and reach is not None:
+            x, y = c.position
+            inside = sum(
+                1
+                for sx, sy, sa in samples
+                if math.hypot(sx - x, sy - y) <= reach
+                and not (is_gun and sa is not None and ceiling is not None and sa > float(ceiling))
+            )
+            value = weight * inside / len(samples)
+        else:
             # Guns cannot reach a flight altitude above their ceiling (None = no ceiling).
-            ceiling = getattr(c, "altitude_ceiling", None)
-            if planned_altitude is not None and ceiling is not None and planned_altitude > float(ceiling):
+            if (
+                is_gun
+                and planned_altitude is not None
+                and ceiling is not None
+                and planned_altitude > float(ceiling)
+            ):
                 continue
-            gun = max(gun, weight)
+            value = weight
+        if samples is None:
+            if slot == 0:
+                ir = max(ir, value)
+            elif slot == 1:
+                radar = max(radar, value)
+            else:
+                gun = max(gun, value)
+        else:
+            miss[slot] *= 1.0 - value
+    if samples is not None:
+        return 1.0 - miss[0], 1.0 - miss[1], 1.0 - miss[2]
     return ir, radar, gun
 
 
-def merge_threat_contacts(contacts: Sequence[ThreatContact]) -> list[ThreatContact]:
-    def _rank(c: ThreatContact) -> tuple:
-        source_rank = 2 if c.source == "DIRECT" else 1 if c.source == "DATALINK" else 0
-        return (
-            int(c.observed_tick),
-            source_rank,
-            float(c.confidence),
-            str(c.observer_id or ""),
-        )
+def contact_rank(c: ThreatContact) -> tuple:
+    """Doc 20 §2 conflict rule: freshest, then DIRECT over DATALINK, then confidence."""
+    source_rank = 2 if c.source == "DIRECT" else 1 if c.source == "DATALINK" else 0
+    return (
+        int(c.observed_tick),
+        source_rank,
+        float(c.confidence),
+        str(c.observer_id or ""),
+    )
 
+
+def merge_threat_contacts(contacts: Sequence[ThreatContact]) -> list[ThreatContact]:
     best: dict[str, ThreatContact] = {}
     for c in contacts:
         prev = best.get(c.threat_id)
-        if prev is None or _rank(c) > _rank(prev):
+        if prev is None or contact_rank(c) > contact_rank(prev):
             best[c.threat_id] = c
     return [best[k] for k in sorted(best.keys())]
-
 
 def estimate_attack_plan(
     *,
@@ -308,6 +374,7 @@ def build_bid_proposals(
     committed_payload: int = 0,
     map_diagonal: float | None = None,
     planned_altitude: float | None = None,
+    home_position: tuple[float, float] | None = None,
 ) -> list[BidProposal]:
     _ = target_id
     _ = committed_payload
@@ -324,10 +391,12 @@ def build_bid_proposals(
     )
     hp_frac = clamp01(hp / max(1, hp_max))
 
-    def _risk_at(alt: float | None) -> tuple[BidRiskBreakdown, bool]:
+    def _risk_at(
+        alt: float | None, route: list[RouteLeg] | None
+    ) -> tuple[BidRiskBreakdown, bool, float]:
         # None keeps the altitude-blind exposure; otherwise gun ceilings apply.
         ir_exp, radar_exp, gun_exp = exposure_from_threat_contacts(
-            threat_contacts, planned_altitude=alt
+            threat_contacts, planned_altitude=alt, route=route
         )
         flare_ready = flare_readiness(
             flares_remaining=flares_remaining,
@@ -345,7 +414,11 @@ def build_bid_proposals(
             hp_fraction=hp_frac,
             evasion_bonus=0.0,
         )
-        return risk, ir_exp <= 0.0 and radar_exp <= 0.0 and gun_exp <= 0.0
+        return (
+            risk,
+            ir_exp <= 0.0 and radar_exp <= 0.0 and gun_exp <= 0.0,
+            flare_ready,
+        )
 
     # Stable sorted contact set for identical proposal JSON across insertion orders.
     stable_contacts = merge_threat_contacts(list(threat_contacts))
@@ -374,8 +447,24 @@ def build_bid_proposals(
             if planned_altitude is None
             else attack_altitude(catalog, float(planned_altitude))
         )
-        risk, zero_threat = _risk_at(
-            None if planned_altitude is None else flight_altitude
+        route = None
+        if config.ROUTE_EXPOSURE:
+            # The straight line the jet flies: to its release gate, then home.
+            standoff = float(catalog.range) * 0.5
+            gap = math.dist(position, target_position)
+            gate = (
+                position
+                if gap <= standoff
+                else (
+                    target_position[0] + (position[0] - target_position[0]) * standoff / gap,
+                    target_position[1] + (position[1] - target_position[1]) * standoff / gap,
+                )
+            )
+            route = [(position, gate, None if planned_altitude is None else flight_altitude)]
+            if home_position is not None:
+                route.append((gate, home_position, planned_altitude))
+        risk, zero_threat, flare_ready = _risk_at(
+            None if planned_altitude is None else flight_altitude, route
         )
         payload_offered = min(int(count), ask)
         payload_score = min(1.0, int(count) / ask)
@@ -437,6 +526,7 @@ def build_bid_proposals(
                     flares_remaining=flares_remaining,
                     flare_capacity=flare_capacity,
                     flare_cooldown_remaining=flare_cooldown_remaining,
+                    flare_readiness=flare_ready,
                 ),
                 risk=BidRiskBreakdownModel(
                     ir_risk=risk.ir_risk,
