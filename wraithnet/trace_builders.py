@@ -118,6 +118,7 @@ def build_trace_tick(
                 destroyed=False,
                 jammed=model._jet_is_jammed(jet),
                 role=bridge.agents[aid].role if aid in bridge.agents else None,
+                behaviour=bridge.agents[aid].behaviour if aid in bridge.agents else None,
                 heading=float(jet.heading),
                 fuel=max(0.0, float(jet.fuel)),
                 altitude=float(getattr(jet, "altitude", config.JET_COMBAT_ALTITUDE)),

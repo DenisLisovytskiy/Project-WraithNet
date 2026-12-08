@@ -63,6 +63,8 @@ class JetFrame(BaseModel):
     destroyed: bool
     jammed: bool
     role: Optional[str]
+    # Phase 65: what the jet was doing this tick (RUN-IN, LOITER, ...).
+    behaviour: Optional[str] = None
     heading: float = 0.0
     fuel: float = 0.0
     # Phase 37: authoritative altitude when present; None → legacy viewer cosmetics.

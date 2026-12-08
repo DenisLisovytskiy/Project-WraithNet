@@ -285,6 +285,12 @@ def _alt_text(frame) -> str:
     return text if agl is None else f"{text} AGL {agl:>2.0f}"
 
 
+def _behaviour_text(frame) -> str:
+    """`` RUN-IN`` when the trace names what the jet was doing (Phase 65)."""
+    behaviour = getattr(frame, "behaviour", None)
+    return f" {behaviour}" if behaviour else ""
+
+
 def _hp_tone(hp: float, hp_max: float):
     frac = hp / hp_max if hp_max > 0 else 0.0
     if frac <= 0.34:
@@ -864,7 +870,7 @@ class Hud:
             row.key["text_fg"] = JET_PALETTE[index % len(JET_PALETTE)]
             row.set_value(
                 f"HP {frame.hp:>2.0f}/{hp_max:<2.0f} FUEL {frame.fuel:>4.0f}/{cap:<4.0f}"
-                f"{_alt_text(frame)}",
+                f"{_alt_text(frame)}{_behaviour_text(frame)}",
                 fg=_hp_tone(float(frame.hp), hp_max),
             )
             row.show()
