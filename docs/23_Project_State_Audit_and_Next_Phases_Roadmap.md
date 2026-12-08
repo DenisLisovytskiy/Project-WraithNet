@@ -189,7 +189,7 @@ Phase numbers are the order of work.
 | 62 | Radio-true coordination | 59, 61 | Makes the central claim true | **Done** ([report 27](27_Radio_Coordination_Report.md)) |
 | 63 | Shared threat picture and Phase 45 completion | 62 | Gives bids real information; uses 62's contractor messages | **Done** |
 | 64 | Multi-task commitment, decommitment, precedence | 62, 63 | Largest behaviour change; needs a design doc first | **Done** |
-| 65 | Behaviour layer and threat-aware routing | 63, 64 | Refactor first, then routing and the two cooperative behaviours | Not started |
+| 65 | Behaviour layer and threat-aware routing | 63, 64 | Refactor first, then routing and the two cooperative behaviours | **Done** ([report 32](32_Behaviour_Layer_Report.md)) |
 
 Phases 56–59 are the first batch. From Phase 60 on, every phase is judged by a sweep table instead of a replay, and from Phase 62 on, against the Phase 61 baselines.
 

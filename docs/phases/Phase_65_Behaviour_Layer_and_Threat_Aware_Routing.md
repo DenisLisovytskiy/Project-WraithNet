@@ -1,5 +1,7 @@
 # Phase 65 — Behaviour Layer & Threat-Aware Routing
 
+> **Status: DONE (2026-12-08).** Part A is a pure refactor (24 mission summaries identical to main). Parts B and C are built behind switches that default off, so existing runs and the golden summaries are unchanged: \ROUTE_PLANNING\, \RELEASE_DECONFLICT\, \SUPPRESSION_HOLD\. Design in \docs/31_Behaviour_Layer_and_Threat_Aware_Routing_Design_Document.md\. Sweep \experiments/behaviour_v1.json\, 100 seeds x 4 presets x 7 cells, in \docs/32_Behaviour_Layer_Report.md\: routing does not lower jets lost, so acceptance criterion 3 is not met; the tick-rate cost of routing is 7% (criterion 4 met). Release deconfliction had no measured effect. The exposure and defensive-abort decommit triggers are not built.
+
 > **LLM implementation prompt:** Assume Phases 0–64 are complete. Read `docs/23_Project_State_Audit_and_Next_Phases_Roadmap.md` §5 and `JetAgentRuntime.decide_intent` in full before coding. Part A is a pure refactor and must land alone, with the equivalence fixture from Phase 60 unchanged. Parts B–C change behaviour and are judged by the Phase 57 sweep. `networkx` is already in `requirements.txt` and is imported nowhere; use it for the route graph instead of writing a pathfinder, or remove it from the requirements if you do not.
 
 ## Goal
