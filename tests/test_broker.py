@@ -21,6 +21,7 @@ def make_bid(sender_id, receiver_id, target_id="Target_A", tick=1):
         payload_offered=1,
         bid_utility=0.5,
         weapon_type="JDAM",
+        proposals=[{}],  # routing tests never read the proposal itself
     )
 
 

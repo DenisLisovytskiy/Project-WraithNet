@@ -121,6 +121,7 @@ def test_message_constructs_cfp_and_bid():
         payload_offered=4,
         bid_utility=0.75,
         weapon_type="JDAM",
+        proposals=[{}],
     )
     assert cfp.message_type == "CFP"
     assert bid.message_type == "BID"

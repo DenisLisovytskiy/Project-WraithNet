@@ -42,6 +42,8 @@ class ThreatContact(BaseModel):
     velocity: float | None = None
     engagement_arc_deg: float | None = None
     altitude_ceiling: float | None = None
+    # Radius of the envelope around ``position``; None = unknown (priced position-blind).
+    engagement_range: float | None = Field(default=None, gt=0.0)
     readiness: float = Field(default=1.0, ge=0.0, le=1.0)
     observed_tick: int = Field(ge=0)
     confidence: float = Field(default=1.0, ge=0.0, le=1.0)
@@ -79,6 +81,8 @@ class BidderStateSnapshot(BaseModel):
     flare_capacity: int = Field(ge=0)
     flare_cooldown_remaining: int = Field(default=0, ge=0)
     fuel_remaining: float = Field(default=0.0, ge=0.0)
+    # The flare readiness this bid's survival term was priced with.
+    flare_readiness: float = Field(default=0.0, ge=0.0, le=1.0)
 
 
 class BaseForecastSnapshot(BaseModel):

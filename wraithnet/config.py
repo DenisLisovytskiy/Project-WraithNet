@@ -1002,6 +1002,26 @@ RADIO_LOSS_PROBABILITY: float = 0.0
 # dead and says so (MISSION_COMPLETE), not when the world model says so.
 RADIO_MISSION_BY_KNOWLEDGE: bool = False
 
+# --- Shared threat picture (Phase 63) ---
+# Each switch finishes one item Phase 45 specified; all off reproduces Phase 62.
+
+# Part A: jets remember threat contacts (guns, SAM sites, corvettes) for
+# DATALINK_CONTACT_TTL_TICKS and share them on DATALINK_THREAT; bids and the
+# transit altitude read that memory.
+THREAT_MEMORY: bool = False
+# A threat heard on the datalink is trusted this much of what its observer saw.
+THREAT_DATALINK_CONFIDENCE_FACTOR: float = 0.8
+# Part A2: price exposure along the bidder's own route, not as a position-blind maximum.
+ROUTE_EXPOSURE: bool = False
+ROUTE_SAMPLE_STEP: float = 2.0
+# Part B: the CFP asks only for HP not already covered by rounds in the air.
+AUCTION_RESERVATIONS: bool = False
+# Part C: bidders add contacts the CFP lacked; the manager rebroadcasts the union
+# and everyone reprices once against it.
+RISK_NORMALISATION_ROUND: bool = False
+# Part D: open CFPs required-first, by objective priority, oldest unserviced, id.
+TARGET_ORDERING: bool = False
+
 
 
 # --- Jet health / SAM (Phase 8) ---
