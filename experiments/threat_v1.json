@@ -1,0 +1,17 @@
+{
+  "name": "threat_v1",
+  "description": "Phase 63: shared threat picture. A = threat memory and datalink sharing, A2 = route-sampled exposure, B = HP reservations in the auction, C = risk normalisation round, D = target ordering by objective. Baseline is the Phase 62 swarm with every switch off.",
+  "max_ticks": 1000,
+  "presets": ["TRAINING", "STANDARD", "CONTESTED", "NIGHTMARE"],
+  "seeds": "0-99",
+  "baseline_cell": "baseline",
+  "cells": [
+    {"cell": "baseline"},
+    {"cell": "A_memory", "config_overrides": {"THREAT_MEMORY": true}},
+    {"cell": "A2_route", "config_overrides": {"THREAT_MEMORY": true, "ROUTE_EXPOSURE": true}},
+    {"cell": "B_reservations", "config_overrides": {"AUCTION_RESERVATIONS": true}},
+    {"cell": "C_normalisation", "config_overrides": {"THREAT_MEMORY": true, "RISK_NORMALISATION_ROUND": true}},
+    {"cell": "D_ordering", "config_overrides": {"TARGET_ORDERING": true}},
+    {"cell": "all", "config_overrides": {"THREAT_MEMORY": true, "ROUTE_EXPOSURE": true, "AUCTION_RESERVATIONS": true, "RISK_NORMALISATION_ROUND": true, "TARGET_ORDERING": true}}
+  ]
+}

@@ -187,7 +187,7 @@ Phase numbers are the order of work.
 | 60 | Simulation hot-path performance | 57, 59 | Makes large sweeps cheap; profiled after the stalls are gone, because they distort where time goes | **Done** |
 | 61 | Baseline allocators and comparative experiments | 57–60 | The yardstick has to exist before the backbone is changed; its matrix is rerun after each later phase | **Done** ([report 26](26_Allocation_Experiment_Report.md)) |
 | 62 | Radio-true coordination | 59, 61 | Makes the central claim true | **Done** ([report 27](27_Radio_Coordination_Report.md)) |
-| 63 | Shared threat picture and Phase 45 completion | 62 | Gives bids real information; uses 62's contractor messages | Not started |
+| 63 | Shared threat picture and Phase 45 completion | 62 | Gives bids real information; uses 62's contractor messages | **Done** |
 | 64 | Multi-task commitment, decommitment, precedence | 62, 63 | Largest behaviour change; needs a design doc first | Not started |
 | 65 | Behaviour layer and threat-aware routing | 63, 64 | Refactor first, then routing and the two cooperative behaviours | Not started |
 

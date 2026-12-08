@@ -74,6 +74,11 @@ class TargetInfo(BaseModel):
     # Lowest altitude the observer's airframe can safely hold over the target
     # (terrain look-ahead); unguided weapons capped below it cannot release.
     min_overflight_altitude: float = Field(default=0.0, ge=0.0)
+    # From the mission brief, which every jet is given (Phase 63 Part D).
+    objective_required: bool = False
+    objective_priority: float = Field(default=0.0, ge=0.0)
+    # HP not yet covered by rounds in flight, as of this reading (Phase 63 Part B).
+    unreserved_hp: Optional[int] = Field(default=None, ge=0)
 
 
 
@@ -211,6 +216,14 @@ class Observation(BaseModel):
     notch_min_speed: float = Field(default=2.0, ge=0.0)
 
     notch_hold_ticks: int = Field(default=2, ge=1)
+
+    notch_hold_progress: int = Field(default=0, ge=0)
+
+    # The jet's own damage state (Phase 63: bids read it, not a constant).
+
+    hp: int = Field(default=3, ge=0)
+
+    hp_max: int = Field(default=3, ge=1)
 
     current_speed: float = Field(default=0.0, ge=0.0)
 
@@ -352,6 +365,8 @@ class Message(BaseModel):
 
     message_type: Literal[
         "CFP", "BID", "ACCEPT", "REJECT", "DATALINK_CONTACT", "RISK_UPDATE",
+        # Phase 63: one remembered threat shared on the datalink.
+        "DATALINK_THREAT",
         # Phase 62: contract lifecycle, claims by message, mission complete.
         "REPORT", "HEARTBEAT", "CLAIM", "RELEASE", "MISSION_COMPLETE",
     ]
@@ -368,7 +383,8 @@ class Message(BaseModel):
 
     target_info: Optional[TargetInfo] = None  # required on DATALINK_CONTACT
 
-    # Phase 45: risk-aware CNP fields (optional for legacy BIDs).
+    # Phase 45: risk-aware CNP fields. A BID's threat_contacts are the ones its
+    # sender knows and the CFP lacked (Phase 63 Part C); a DATALINK_THREAT's is one.
     raw_hp: Optional[int] = None
     reserved_hp: Optional[int] = None
     objective_priority: Optional[float] = None
@@ -400,6 +416,15 @@ class Message(BaseModel):
                 raise ValueError("DATALINK_CONTACT must be broadcast")
             return self
 
+        if self.message_type == "DATALINK_THREAT":
+            if len(self.threat_contacts) != 1:
+                raise ValueError("DATALINK_THREAT carries exactly one threat contact")
+            if self.contract_id is not None:
+                raise ValueError("DATALINK_THREAT must not carry a contract_id")
+            if self.receiver_id != BROADCAST_ID:
+                raise ValueError("DATALINK_THREAT must be broadcast")
+            return self
+
         if self.message_type == "RISK_UPDATE":
             if self.contract_id is None:
                 raise ValueError("RISK_UPDATE requires contract_id")
@@ -421,6 +446,8 @@ class Message(BaseModel):
         if self.message_type == "BID":
             if self.payload_offered is None or self.bid_utility is None or self.weapon_type is None:
                 raise ValueError("BID requires payload_offered, bid_utility, and weapon_type")
+            if not self.proposals:
+                raise ValueError("BID requires proposals")
 
         if self.message_type == "REPORT" and self.status is None:
             raise ValueError("REPORT requires status")

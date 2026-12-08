@@ -431,6 +431,8 @@ class WraithNetModel(mesa.Model):
         self.mission_objectives: list[MissionObjective] = list(
             getattr(self._scenario, "mission_objectives", None) or []
         )
+        # subject_id -> (required, priority) over DESTROY objectives; built on first use.
+        self._objective_standing: dict[str, tuple[bool, float]] | None = None
         self.base_positions: dict[str, tuple[float, float]] = self._build_base_registry()
         self._tick_stages_done: set[str] = set()
         self._stage_intents: dict[str, ActionIntent] = {}
@@ -2880,6 +2882,27 @@ class WraithNetModel(mesa.Model):
             for jammer in self.jammers.values()
         )
 
+    def _standing(self, subject_id: str) -> dict:
+        """Brief standing and uncovered HP of a subject, for its TargetInfo."""
+        if self._objective_standing is None:
+            standing: dict[str, tuple[bool, float]] = {}
+            for obj in self.mission_objectives:
+                if obj.objective_type != "DESTROY":
+                    continue
+                for sid in obj.subject_ids:
+                    required, priority = standing.get(sid, (False, 0.0))
+                    standing[sid] = (
+                        required or obj.required,
+                        max(priority, obj.priority),
+                    )
+            self._objective_standing = standing
+        required, priority = self._objective_standing.get(subject_id, (False, 0.0))
+        return {
+            "objective_required": required,
+            "objective_priority": priority,
+            "unreserved_hp": self.uncovered_hp(subject_id),
+        }
+
     def target_infos(
         self, jet: JetAgent, broker: MessageBroker, *, sensed_only: bool = True
     ) -> list[TargetInfo]:
@@ -2894,6 +2917,7 @@ class WraithNetModel(mesa.Model):
                 hp_remaining=t.hp_remaining,
                 claimed=broker.is_claimed(t.target_id),
                 min_overflight_altitude=self._min_overflight_altitude(jet, t.position),
+                **self._standing(t.target_id),
             )
             for t in self.targets.values()
             if not sensed_only
@@ -2928,6 +2952,7 @@ class WraithNetModel(mesa.Model):
                     min_overflight_altitude=self._min_overflight_altitude(
                         jet, tuple(cv.position)
                     ),
+                    **self._standing(cv.unit_id),
                 )
             )
         # Phase 43: expose live tanks as GROUND_VEHICLE CNP/strike targets.
@@ -2955,6 +2980,7 @@ class WraithNetModel(mesa.Model):
                     min_overflight_altitude=self._min_overflight_altitude(
                         jet, tuple(tank.position)
                     ),
+                    **self._standing(tank.unit_id),
                 )
             )
         return known_targets
@@ -3012,6 +3038,9 @@ class WraithNetModel(mesa.Model):
             notch_angle_window_deg=jet.notch_angle_window_deg,
             notch_min_speed=jet.notch_min_speed,
             notch_hold_ticks=jet.notch_hold_ticks,
+            notch_hold_progress=jet.notch_hold_progress,
+            hp=max(0, jet.hp),
+            hp_max=max(1, int(config.JET_FRAME_CATALOG[jet.frame_type].hp)),
             current_speed=math.hypot(*jet.velocity_xy),
             defensive_state=jet.defensive_state,
             defensive_threat_id=jet.defensive_threat_id,
