@@ -164,6 +164,11 @@ def summarize(model) -> dict:
         "awards_by_flare_readiness": dict(awards_by_flare_readiness),
         "negotiation_decline_reasons": dict(decline_reasons),
         "reservation_overkill_milli": overkill_avoided_milli,
+        # Phase 62: how often the radio lifecycle and claim conflicts fired.
+        "radio_events": dict(Counter(
+            str(e["event"]) for e in negotiation_events
+            if e.get("event") in ("report", "heartbeat_lost", "claim_lost", "contract_released")
+        )),
         "low_confidence_coverage_awards": low_confidence_awards,
         "carrier_recoveries": int(model.carrier_recoveries),
         "carrier_count": len(model.carriers),

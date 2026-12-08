@@ -1,0 +1,25 @@
+{
+  "name": "radio_v1",
+  "description": "Phase 62: coordination by radio only. A = contract lifecycle (REPORT/HEARTBEAT/RELEASE), B = claims by message, C = link model (range with relay, latency, loss), D = mission complete by knowledge. Baseline is the Phase 60 CNP swarm with every switch off. Grids are 200 units wide.",
+  "max_ticks": 1000,
+  "presets": ["TRAINING", "STANDARD", "CONTESTED", "NIGHTMARE"],
+  "seeds": "0-99",
+  "baseline_cell": "baseline",
+  "cells": [
+    {"cell": "baseline"},
+    {"cell": "A_lifecycle", "config_overrides": {"RADIO_CONTRACT_LIFECYCLE": true}},
+    {"cell": "B_claims", "config_overrides": {"RADIO_CLAIMS": true}},
+    {"cell": "C_range80_relay", "config_overrides": {"RADIO_RANGE": 80.0, "RADIO_RELAY": true}},
+    {"cell": "D_knowledge", "config_overrides": {"RADIO_MISSION_BY_KNOWLEDGE": true}},
+    {"cell": "all", "config_overrides": {"RADIO_CONTRACT_LIFECYCLE": true, "RADIO_CLAIMS": true, "RADIO_MISSION_BY_KNOWLEDGE": true}},
+    {"cell": "all_range120_relay", "config_overrides": {"RADIO_CONTRACT_LIFECYCLE": true, "RADIO_CLAIMS": true, "RADIO_MISSION_BY_KNOWLEDGE": true, "RADIO_RANGE": 120.0, "RADIO_RELAY": true}},
+    {"cell": "all_range80_relay", "config_overrides": {"RADIO_CONTRACT_LIFECYCLE": true, "RADIO_CLAIMS": true, "RADIO_MISSION_BY_KNOWLEDGE": true, "RADIO_RANGE": 80.0, "RADIO_RELAY": true}},
+    {"cell": "all_range40_relay", "config_overrides": {"RADIO_CONTRACT_LIFECYCLE": true, "RADIO_CLAIMS": true, "RADIO_MISSION_BY_KNOWLEDGE": true, "RADIO_RANGE": 40.0, "RADIO_RELAY": true}},
+    {"cell": "all_latency1", "config_overrides": {"RADIO_CONTRACT_LIFECYCLE": true, "RADIO_CLAIMS": true, "RADIO_MISSION_BY_KNOWLEDGE": true, "RADIO_LATENCY_TICKS": 1}},
+    {"cell": "all_latency2", "config_overrides": {"RADIO_CONTRACT_LIFECYCLE": true, "RADIO_CLAIMS": true, "RADIO_MISSION_BY_KNOWLEDGE": true, "RADIO_LATENCY_TICKS": 2}},
+    {"cell": "all_latency4", "config_overrides": {"RADIO_CONTRACT_LIFECYCLE": true, "RADIO_CLAIMS": true, "RADIO_MISSION_BY_KNOWLEDGE": true, "RADIO_LATENCY_TICKS": 4}},
+    {"cell": "all_loss05", "config_overrides": {"RADIO_CONTRACT_LIFECYCLE": true, "RADIO_CLAIMS": true, "RADIO_MISSION_BY_KNOWLEDGE": true, "RADIO_LOSS_PROBABILITY": 0.05}},
+    {"cell": "all_loss20", "config_overrides": {"RADIO_CONTRACT_LIFECYCLE": true, "RADIO_CLAIMS": true, "RADIO_MISSION_BY_KNOWLEDGE": true, "RADIO_LOSS_PROBABILITY": 0.2}},
+    {"cell": "all_loss40", "config_overrides": {"RADIO_CONTRACT_LIFECYCLE": true, "RADIO_CLAIMS": true, "RADIO_MISSION_BY_KNOWLEDGE": true, "RADIO_LOSS_PROBABILITY": 0.4}}
+  ]
+}
