@@ -163,7 +163,7 @@ class WraithNetBridge:
 
         # 2. Negotiate (idle agents only), bounded by a count of scheduling
         # rounds, never by seconds: a slow machine must get the same tick.
-        idle_agents = [a for a in self._agents_in_id_order() if a.role == "IDLE"]
+        idle_agents = [a for a in self._agents_in_id_order() if a.may_negotiate()]
         if self.allocator is not None:
             if idle_agents:
                 allocate(self.allocator, self.model, self.broker, self.agents)

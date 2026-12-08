@@ -19,6 +19,7 @@ import asyncio
 import hashlib
 import math
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Callable
 
 from wraithnet import config
@@ -40,6 +41,7 @@ from wraithnet.threat_picture import (
 from wraithnet.altitude_tactics import climb_rate, pitch_lag_ticks, transit_altitude
 from wraithnet.broker import MessageBroker
 from wraithnet.config import BROADCAST_ID
+from wraithnet.tour import best_insertion, tour_length
 from wraithnet.geometry import angular_distance, bearing_to, is_in_firing_arc
 from wraithnet.weapons_release import (
     attack_altitude,
@@ -71,12 +73,22 @@ def compute_bid_proposals(
     threat_contacts: list[ThreatContact] | None = None,
     context_hash: str = "",
     remembered: Sequence[ThreatContact] = (),
+    tour: Sequence[tuple[float, float]] = (),
 ) -> list[BidProposal]:
     """All legal weapon proposals for this bidder (Phase 45).
 
     ``remembered`` is the bidder's own threat memory; it sets the transit
     altitude (guns it was told about), while pricing uses ``threat_contacts``.
+    ``tour`` is the bidder's queued targets in order (Phase 64): the bid is the
+    marginal cost of inserting this one, and none if the tour no longer fits the fuel.
     """
+    if tour:
+        slot, _extra = best_insertion(
+            observation.current_position, tour, tuple(target.position),
+            observation.home_base, first=1,
+        )
+        if not tour_fuel_ok(observation, [*tour[:slot], tuple(target.position), *tour[slot:]]):
+            return []
     ask = target.hp_remaining if hp_needed is None else hp_needed
     contacts = threat_contacts if threat_contacts is not None else _threat_contacts_from_observation(
         observation
@@ -121,7 +133,33 @@ def compute_bid_proposals(
             observation, list(observation.known_targets), guns
         ),
         home_position=tuple(observation.home_base),
+        tour=tour,
     )
+
+
+def tour_fuel_ok(observation: Observation, stops: Sequence[tuple[float, float]]) -> bool:
+    """Enough fuel to fly the stops in order and then recover, with the RTB margin."""
+    frame = config.JET_FRAME_CATALOG.get(observation.frame_type)
+    if frame is None:
+        return True
+    length = tour_length(observation.current_position, stops, observation.home_base)
+    needed = length / frame.max_speed * frame.fuel_burn_per_tick
+    return observation.fuel > needed * config.RTB_FUEL_SAFETY_MARGIN
+
+
+@dataclass
+class Commitment:
+    """One task a jet holds (Phase 64). The head is mirrored in ``committed_*``."""
+
+    target_id: str
+    payload: int  # rounds not yet released
+    weapon_type: str | None
+    manager_id: str | None = None
+    contract_id: str | None = None
+    rounds: int = 0  # rounds committed at the start
+    tick: int = 0
+    stock: int = 0
+    handovers: int = 0
 
 
 def compute_bid(
@@ -235,6 +273,19 @@ class JetAgentRuntime:
         self._pending_bid: tuple[str, str, int, str, str] | None = None
         # Part D: target_id -> tick since which it has gone unserviced, as far as we know.
         self._unserviced_since: dict[str, int] = {}
+
+        # Phase 64. Parts A/B: commitments queued behind the head (which is
+        # mirrored in committed_*); the tick our open bid as a contractor went out.
+        self._tail: list[Commitment] = []
+        self._head_handovers: int = 0
+        self._queue_bid_since: int | None = None
+        # Part C: our last decommit, per-target decommit ticks, and (manager
+        # side) how often each target was handed back to us.
+        self._decommit_tick: int | None = None
+        self._decommitted_at: dict[str, int] = {}
+        self._handovers: dict[str, int] = {}
+        # Part D: targets whose deferral behind a covering threat was logged.
+        self._deferred: set[str] = set()
 
     def _knowledge_key(self, target_id: str) -> tuple:
         """What could make a failed auction for target_id succeed next time."""
@@ -537,17 +588,23 @@ class JetAgentRuntime:
             and message.target_id == self.managed_target_id
         ):
             self._collected_bids.append(message)
-        elif message.message_type == "ACCEPT" and self.role == "CONTRACTOR_PENDING":
+        elif message.message_type == "ACCEPT" and (
+            self.role == "CONTRACTOR_PENDING"
+            or (self.role == "CONTRACTOR" and self._queue_bid_since is not None)
+        ):
             self._commit(
                 message.target_id,
                 message.payload_offered or 0,
                 message.weapon_type,
                 manager_id=message.sender_id,
                 contract_id=message.contract_id,
+                handovers=message.handovers,
             )
         elif message.message_type == "REJECT" and self.role == "CONTRACTOR_PENDING":
             self.role = "IDLE"
             self.pending_bid_since_tick = None
+        elif message.message_type == "REJECT" and self._queue_bid_since is not None:
+            self._queue_bid_since = None
 
     def start(self) -> asyncio.Task:
         self._task = asyncio.create_task(self.run())
@@ -559,6 +616,310 @@ class JetAgentRuntime:
             self._task.cancel()
         if self._negotiation_task is not None:
             self._negotiation_task.cancel()
+
+    # --- Phase 64: commitments, managing and precedence -------------------
+
+    def _commitments(self) -> list[Commitment]:
+        """Head first, then the queue behind it."""
+        if self.committed_target_id is None:
+            return []
+        head = Commitment(
+            self.committed_target_id, self.committed_payload, self.committed_weapon_type,
+            self.committed_manager_id, self.committed_contract_id, self._committed_rounds,
+            self._commit_tick, self._commit_stock, self._head_handovers,
+        )
+        return [head, *self._tail]
+
+    def _load(self, c: Commitment) -> None:
+        self.committed_target_id = c.target_id
+        self.committed_payload = c.payload
+        self.committed_weapon_type = c.weapon_type
+        self.committed_manager_id = c.manager_id
+        self.committed_contract_id = c.contract_id
+        self._committed_rounds = c.rounds
+        self._commit_tick = c.tick
+        self._commit_stock = c.stock
+        self._head_handovers = c.handovers
+
+    def _advance(self) -> None:
+        """The head is over and its fields cleared: the next one takes over, or we idle."""
+        self._progress = None
+        if self._tail:
+            self._load(self._tail.pop(0))
+            if self.latest_observation is not None:
+                self._commit_stock = self.latest_observation.payload.get(
+                    self.committed_weapon_type or "", 0
+                )
+        else:
+            self.role = "IDLE"
+
+    def _stop_of(self, c: Commitment) -> tuple[float, float]:
+        info = self._identified.get(c.target_id)
+        if info is None and self.latest_observation is not None:
+            return tuple(self.latest_observation.current_position)
+        return tuple(info.position) if info is not None else (0.0, 0.0)
+
+    def _tour_stops(self) -> list[tuple[float, float]]:
+        self._remember_identified()
+        return [self._stop_of(c) for c in self._commitments()]
+
+    def _bid_view(self, obs: Observation) -> Observation:
+        """The observation with rounds held by the queue taken out of the payload."""
+        held: dict[str, int] = {}
+        for c in self._commitments():
+            if c.weapon_type is not None:
+                held[c.weapon_type] = held.get(c.weapon_type, 0) + c.payload
+        if not held:
+            return obs
+        net = {w: n - held.get(w, 0) for w, n in obs.payload.items() if n > held.get(w, 0)}
+        return obs.model_copy(update={"payload": net})
+
+    def _proposals(self, obs: Observation, target: TargetInfo, **kwargs) -> list[BidProposal]:
+        """This jet's proposals: net of queued rounds, priced by insertion, less any penalty."""
+        tour: Sequence[tuple[float, float]] = ()
+        if config.MULTI_TASK_COMMITMENT and self.committed_target_id is not None:
+            obs, tour = self._bid_view(obs), self._tour_stops()
+        proposals = compute_bid_proposals(obs, target, tour=tour, **kwargs)
+        age = self._current_logical_tick() - (self._decommit_tick or 0)
+        if config.DECOMMITMENT and self._decommit_tick is not None and 0 < age <= config.DECOMMIT_PENALTY_TICKS:
+            # Every proposal drops by the same amount, so the order holds.
+            proposals = [
+                p.model_copy(
+                    update={
+                        "utility": p.utility.model_copy(
+                            update={"total": p.utility.total - config.DECOMMIT_PENALTY}
+                        )
+                    }
+                )
+                for p in proposals
+            ]
+        return proposals
+
+    def _has_room(self) -> bool:
+        return len(self._commitments()) < config.MAX_COMMITMENTS_PER_JET
+
+    def _can_bid(self) -> bool:
+        if self.role == "IDLE":
+            return True
+        return (
+            config.MULTI_TASK_COMMITMENT
+            and self.role == "CONTRACTOR"
+            and self._queue_bid_since is None
+        )
+
+    def _may_manage(self) -> bool:
+        """Free to open an auction. A manager of one auction runs one at a time."""
+        if not config.MANAGER_NOT_A_ROLE:
+            return self.role == "IDLE"
+        if self.managed_target_id is not None:
+            return False
+        if self.role == "IDLE":
+            return True
+        return (
+            config.MULTI_TASK_COMMITMENT
+            and self.role == "CONTRACTOR"
+            and self._queue_bid_since is None
+            and self._has_room()
+        )
+
+    def may_negotiate(self) -> bool:
+        """Whether the bridge should run this jet's scan this tick."""
+        return self.role == "IDLE" or (self.role == "CONTRACTOR" and self._may_manage())
+
+    def _can_take_task_now(self) -> bool:
+        """Whether an award this jet wins as manager can be flown by it."""
+        if not config.MANAGER_NOT_A_ROLE or self.role == "IDLE":
+            return True
+        return (
+            config.MULTI_TASK_COMMITMENT
+            and self.role == "CONTRACTOR"
+            and self._queue_bid_since is None
+            and self._has_room()
+        )
+
+    def _enter_management(self) -> None:
+        if not config.MANAGER_NOT_A_ROLE:
+            self.role = "MANAGER"
+
+    def _site_threats(self) -> list[ThreatContact]:
+        """Live SAM sites and corvettes this jet knows of, as known envelopes."""
+        obs = self.latest_observation
+        assert obs is not None
+        contacts = merge_threat_contacts(
+            [*site_contacts(obs, self.effective_known_targets()), *self.remembered_threats()]
+        )
+        return [
+            c
+            for c in contacts
+            if c.kind == "SAM_SITE"
+            and c.engagement_range is not None
+            and not self._believed_dead(c.threat_id)
+        ]
+
+    def _covering(self, target: TargetInfo, sites: list[ThreatContact]) -> list[ThreatContact]:
+        return [
+            c
+            for c in sites
+            if c.threat_id != target.target_id
+            and math.dist(c.position, target.position) <= float(c.engagement_range or 0.0)
+        ]
+
+    def _precedence_defers(
+        self, target: TargetInfo, covering: list[ThreatContact], obs: Observation
+    ) -> bool:
+        """Soft precedence: wait for a threat nobody has taken yet, for a while,
+        unless a standoff weapon reaches the target from outside its envelope."""
+        waited = obs.tick - self._unserviced_since.get(target.target_id, obs.tick)
+        pending = [c for c in covering if not self._is_claimed(c.threat_id)]
+        if not pending or waited >= config.PRECEDENCE_DEFER_TICKS:
+            return False
+        for weapon_type, count in obs.payload.items():
+            weapon = config.WEAPON_CATALOG.get(weapon_type)
+            if (
+                count > 0
+                and weapon is not None
+                and weapon.suitability.get(target.target_type, 0.0) > 0.0
+                and all(weapon.range * 0.5 > float(c.engagement_range or 0.0) for c in pending)
+            ):
+                return False
+        if target.target_id not in self._deferred:
+            self._deferred.add(target.target_id)
+            self._record_negotiation(
+                {
+                    "event": "precedence_defer",
+                    "tick": obs.tick,
+                    "target_id": target.target_id,
+                    "covered_by": sorted(c.threat_id for c in pending),
+                }
+            )
+        return True
+
+    def _enqueue(self, c: Commitment) -> None:
+        """Insert behind the head at the cheapest place in the tour."""
+        obs = self.latest_observation
+        info = self._identified.get(c.target_id)
+        if obs is None or info is None:
+            self._tail.append(c)
+            return
+        slot, _extra = best_insertion(
+            obs.current_position, self._tour_stops(), tuple(info.position), obs.home_base, first=1
+        )
+        self._tail.insert(slot - 1, c)
+
+    def _post_report(self, c: Commitment, status: str, reason: str) -> None:
+        if (
+            config.RADIO_CONTRACT_LIFECYCLE
+            and c.manager_id is not None
+            and c.manager_id != self.agent_id
+        ):
+            self._post(
+                "REPORT",
+                c.target_id,
+                receiver_id=c.manager_id,
+                contract_id=c.contract_id or "unknown",
+                status=status,
+                reason=reason,
+                rounds_expended=max(0, c.rounds - c.payload),
+            )
+
+    def _drop(self, c: Commitment, status: str, reason: str) -> None:
+        """Report and remove one commitment, the head included."""
+        self._post_report(c, status, reason)
+        if c.target_id == self.committed_target_id:
+            self.committed_manager_id = None
+            self.committed_contract_id = None
+            self.committed_target_id = None
+            self.committed_weapon_type = None
+            self.committed_payload = 0
+            self._advance()
+        else:
+            self._tail = [t for t in self._tail if t.target_id != c.target_id]
+
+    def _prune_for_fuel(self, obs: Observation) -> None:
+        """Hand back the last queued task while the tour no longer fits the fuel."""
+        while self._tail and not tour_fuel_ok(obs, self._tour_stops()):
+            c = self._tail[-1]
+            self._record_negotiation(
+                {
+                    "event": "queue_pruned",
+                    "tick": obs.tick,
+                    "target_id": c.target_id,
+                    "contractor_id": self.agent_id,
+                    "reason": "FUEL",
+                }
+            )
+            self._drop(c, "ABORTED", "FUEL")
+
+    def _decommit_for(
+        self,
+        obs: Observation,
+        target: TargetInfo,
+        hp_needed: int,
+        contacts: list[ThreatContact],
+        context_hash: str,
+    ) -> bool:
+        """Part C: hand back the held task this CFP beats by the most, if by more
+        than DECOMMIT_MARGIN. False if nothing was handed back."""
+        now = obs.tick
+        if not (config.DECOMMITMENT and config.RADIO_CONTRACT_LIFECYCLE):
+            return False
+        if (
+            self._decommit_tick is not None
+            and now - self._decommit_tick < config.DECOMMIT_COOLDOWN_TICKS
+        ):
+            return False
+        frame = config.JET_FRAME_CATALOG[obs.frame_type]
+        remembered = self.remembered_threats()
+
+        def utility(view: Observation, t: TargetInfo, ask: int) -> float | None:
+            found = compute_bid_proposals(
+                view, t, hp_needed=ask, threat_contacts=contacts,
+                context_hash=context_hash, remembered=remembered,
+            )
+            return float(found[0].utility.total) if found else None
+
+        net = self._bid_view(obs)
+        best: tuple[float, str, Commitment] | None = None
+        for c in self._commitments():
+            info = self._identified.get(c.target_id)
+            if (
+                c.manager_id in (None, self.agent_id)
+                or c.handovers >= config.DECOMMIT_MAX_HANDOVERS
+                or info is None
+                or info.hp_remaining <= 0
+                or c.weapon_type is None
+            ):
+                continue
+            weapon = config.WEAPON_CATALOG[c.weapon_type]
+            run_in = weapon.range + frame.max_speed * config.DECOMMIT_RUN_IN_TICKS
+            if math.dist(obs.current_position, info.position) <= run_in:
+                continue
+            held = utility(obs, info, max(1, c.payload))
+            freed = {**net.payload, c.weapon_type: net.payload.get(c.weapon_type, 0) + c.payload}
+            new = utility(obs.model_copy(update={"payload": freed}), target, hp_needed)
+            if held is None or new is None or new - held <= config.DECOMMIT_MARGIN:
+                continue
+            gain = new - held
+            if best is None or (-gain, c.target_id) < (-best[0], best[1]):
+                best = (gain, c.target_id, c)
+        if best is None:
+            return False
+        c = best[2]
+        self._record_negotiation(
+            {
+                "event": "decommit",
+                "tick": now,
+                "target_id": c.target_id,
+                "contractor_id": self.agent_id,
+                "manager_id": c.manager_id,
+                "for_target_id": target.target_id,
+                "handovers": c.handovers,
+            }
+        )
+        self._decommit_tick = now
+        self._decommitted_at[c.target_id] = now
+        self._drop(c, "ABORTED", "DECOMMIT")
+        return True
 
     def _need(self, target: TargetInfo) -> int:
         """HP a CFP for ``target`` must cover: what is left, less rounds in the air.
@@ -581,7 +942,7 @@ class JetAgentRuntime:
         """Call this when idle and aware of an unclaimed, un-destroyed target.
         Returns True if this agent won the race to manage it."""
         obs = self.latest_observation
-        if self.role != "IDLE" or obs is None or target.hp_remaining <= 0:
+        if not self._may_manage() or obs is None or target.hp_remaining <= 0:
             return False
         need = self._need(target)
         if need <= 0:
@@ -596,7 +957,7 @@ class JetAgentRuntime:
             target.target_id, contract_id, self.agent_id, obs.tick
         ):
             return False  # someone else already manages this target
-        self.role = "MANAGER"
+        self._enter_management()
         self.open_contract_id = contract_id
         self.managed_target_id = target.target_id
         self._cfp_round = 0
@@ -653,14 +1014,15 @@ class JetAgentRuntime:
     async def _claim_by_message(self, target_id: str, contract_id: str, tick: int) -> bool:
         """Broadcast a CLAIM, listen for rivals' claims this tick, keep it if we win."""
         await asyncio.sleep(0)  # hear claims already on the air
-        if self.role != "IDLE" or self._live_claim(target_id) is not None:
+        if not self._may_manage() or self._live_claim(target_id) is not None:
             return False
         self.claims[target_id] = (self.agent_id, contract_id, tick, tick)
         self._announce_claim(target_id)
-        self.role = "MANAGER"  # do not bid elsewhere while listening
+        self._enter_management()  # do not bid elsewhere while listening
         for _ in range(3):
             await asyncio.sleep(0)
-        self.role = "IDLE"
+        if not config.MANAGER_NOT_A_ROLE:
+            self.role = "IDLE"
         entry = self.claims.get(target_id)
         return entry is not None and entry[1] == contract_id
 
@@ -696,12 +1058,15 @@ class JetAgentRuntime:
             del self.claims[target_id]
         # A plain release (shortfall unfilled, gave up) leaves awarded work in
         # place; only a manager that lost the claim conflict stands it down.
-        if (
-            message.reason == "CLAIM_LOST"
-            and self.role == "CONTRACTOR"
-            and self.committed_target_id == target_id
-            and self.committed_manager_id == message.sender_id
-        ):
+        held = next(
+            (
+                c
+                for c in self._commitments()
+                if c.target_id == target_id and c.manager_id == message.sender_id
+            ),
+            None,
+        )
+        if message.reason == "CLAIM_LOST" and self.role == "CONTRACTOR" and held is not None:
             self._record_negotiation(
                 {
                     "event": "contract_released",
@@ -711,13 +1076,15 @@ class JetAgentRuntime:
                     "manager_id": message.sender_id,
                 }
             )
-            self.role = "IDLE"
-            self.committed_target_id = None
-            self.committed_weapon_type = None
-            self.committed_payload = 0
-            self.committed_manager_id = None
-            self.committed_contract_id = None
-            self._progress = None
+            if target_id == self.committed_target_id:
+                self.committed_target_id = None
+                self.committed_weapon_type = None
+                self.committed_payload = 0
+                self.committed_manager_id = None
+                self.committed_contract_id = None
+                self._advance()
+            else:
+                self._tail = [t for t in self._tail if t.target_id != target_id]
 
     def _release_claim(self, target_id: str) -> None:
         """Give target_id up so anyone may reopen it."""
@@ -739,23 +1106,8 @@ class JetAgentRuntime:
 
     def _end_commitment(self, status: str, reason: str) -> None:
         """Tell the manager our commitment ended. Callers clear the fields."""
-        manager_id = self.committed_manager_id
-        target_id = self.committed_target_id
-        if (
-            config.RADIO_CONTRACT_LIFECYCLE
-            and manager_id is not None
-            and manager_id != self.agent_id
-            and target_id is not None
-        ):
-            self._post(
-                "REPORT",
-                target_id,
-                receiver_id=manager_id,
-                contract_id=self.committed_contract_id or "unknown",
-                status=status,
-                reason=reason,
-                rounds_expended=max(0, self._committed_rounds - self.committed_payload),
-            )
+        if self.committed_target_id is not None:
+            self._post_report(self._commitments()[0], status, reason)
         self.committed_manager_id = None
         self.committed_contract_id = None
 
@@ -777,6 +1129,8 @@ class JetAgentRuntime:
                 "rounds_expended": message.rounds_expended,
             }
         )
+        if message.reason == "DECOMMIT":
+            self._handovers[target_id] = self._handovers.get(target_id, 0) + 1
         if message.status != "DONE":
             self._contractor_lost(target_id)
 
@@ -788,7 +1142,7 @@ class JetAgentRuntime:
             if not self.managed_contracts.get(target_id):
                 self.managed_contracts.pop(target_id, None)
             return
-        if self.role == "IDLE":
+        if self._may_manage():
             self._reopen.add(target_id)
         elif not self.managed_contracts.get(target_id):
             self._release_claim(target_id)
@@ -801,19 +1155,16 @@ class JetAgentRuntime:
         now = obs.tick
         period = config.CONTRACT_HEARTBEAT_TICKS
         if config.RADIO_CONTRACT_LIFECYCLE:
-            if (
-                self.role == "CONTRACTOR"
-                and self.committed_manager_id not in (None, self.agent_id)
-                and (now - self._commit_tick) % period == 0
-            ):
-                self._post(
-                    "HEARTBEAT",
-                    str(self.committed_target_id),
-                    receiver_id=str(self.committed_manager_id),
-                    contract_id=self.committed_contract_id or "unknown",
-                    position=obs.current_position,
-                    rounds_committed=self.committed_payload,
-                )
+            for c in self._commitments() if self.role == "CONTRACTOR" else ():
+                if c.manager_id not in (None, self.agent_id) and (now - c.tick) % period == 0:
+                    self._post(
+                        "HEARTBEAT",
+                        c.target_id,
+                        receiver_id=str(c.manager_id),
+                        contract_id=c.contract_id or "unknown",
+                        position=obs.current_position,
+                        rounds_committed=c.payload,
+                    )
             limit = period * config.CONTRACT_HEARTBEAT_MISS_LIMIT
             for (target_id, contractor_id), heard in sorted(self._contractor_heard.items()):
                 if now - heard <= limit:
@@ -886,8 +1237,12 @@ class JetAgentRuntime:
         already_committed = (
             self.committed_target_id == self.managed_target_id
             and self.committed_payload > 0
-        )
-        if obs.total_payload_remaining <= 0 or already_committed:
+        ) or any(c.target_id == self.managed_target_id for c in self._tail)
+        if (
+            obs.total_payload_remaining <= 0
+            or already_committed
+            or not self._can_take_task_now()
+        ):
             return
         target = next(
             (
@@ -899,7 +1254,7 @@ class JetAgentRuntime:
         )
         if target is None or target.target_id in self._undeliverable:
             return
-        proposals = compute_bid_proposals(
+        proposals = self._proposals(
             obs,
             target,
             hp_needed=hp_needed,
@@ -1091,6 +1446,9 @@ class JetAgentRuntime:
         proposals = [
             BidProposal.model_validate(raw) for bid in collected for raw in bid.proposals
         ]
+        if not self._can_take_task_now():
+            # Busy with a task of our own by now: our standing self-bid cannot win.
+            proposals = [p for p in proposals if p.bidder_id != self.agent_id]
         raw_hp = self._cfp_raw_hp if config.AUCTION_RESERVATIONS else int(hp_needed)
         award = select_winning_bids(
             proposals,
@@ -1188,6 +1546,7 @@ class JetAgentRuntime:
                         winner.weapon_type,
                         manager_id=self.agent_id,
                         contract_id=self.open_contract_id,
+                        handovers=self._handovers.get(self.managed_target_id, 0),
                     )
                 continue
             decision = "ACCEPT" if winner is not None else "REJECT"
@@ -1217,6 +1576,7 @@ class JetAgentRuntime:
                     target_id=self.managed_target_id,
                     payload_offered=winner.payload_offered if winner is not None else None,
                     weapon_type=winner.weapon_type if winner is not None else None,  # type: ignore[arg-type]
+                    handovers=self._handovers.get(self.managed_target_id, 0),
                 )
             )
 
@@ -1245,11 +1605,23 @@ class JetAgentRuntime:
 
     async def _maybe_bid(self, cfp: Message) -> None:
         obs = self.latest_observation
-        if self.role != "IDLE" or obs is None or obs.total_payload_remaining <= 0:
+        if obs is None or not self._can_bid():
+            return
+        queued = self.role == "CONTRACTOR"  # a bid for a longer queue
+        if queued and not self._has_room() and not config.DECOMMITMENT:
+            return
+        if not queued and obs.total_payload_remaining <= 0:
             return
         if cfp.hp_remaining is None or cfp.hp_remaining <= 0:
             return
         if cfp.target_id in self._undeliverable:
+            return
+        if any(c.target_id == cfp.target_id for c in self._commitments()):
+            return
+        if (
+            cfp.target_id in self._decommitted_at
+            and obs.tick - self._decommitted_at[cfp.target_id] < config.DECOMMIT_COOLDOWN_TICKS
+        ):
             return
         target = next(
             (t for t in self.effective_known_targets() if t.target_id == cfp.target_id),
@@ -1275,9 +1647,23 @@ class JetAgentRuntime:
             if config.RISK_NORMALISATION_ROUND
             else []
         )
+        if queued and not (
+            self._has_room()
+            and self._proposals(
+                obs, target, hp_needed=int(cfp.hp_remaining), threat_contacts=contacts,
+                context_hash=context_hash, remembered=self.remembered_threats(),
+            )
+        ):
+            # No room or no free rounds: a clearly better task may displace a held one.
+            if not self._decommit_for(obs, target, int(cfp.hp_remaining), contacts, context_hash):
+                return
+            queued = self.role == "CONTRACTOR"
         # Claim the role before the first await so a second CFP cannot also win us.
-        self.role = "CONTRACTOR_PENDING"
-        self.pending_bid_since_tick = obs.tick
+        if queued:
+            self._queue_bid_since = obs.tick
+        else:
+            self.role = "CONTRACTOR_PENDING"
+            self.pending_bid_since_tick = obs.tick
         self._pending_bid = (
             str(cfp.contract_id), cfp.target_id, int(cfp.hp_remaining),
             cfp.sender_id, context_hash,
@@ -1286,8 +1672,11 @@ class JetAgentRuntime:
             cfp.contract_id, target, int(cfp.hp_remaining), cfp.sender_id,
             contacts, context_hash, "BID", extras,
         ):
-            self.role = "IDLE"
-            self.pending_bid_since_tick = None
+            if queued:
+                self._queue_bid_since = None
+            else:
+                self.role = "IDLE"
+                self.pending_bid_since_tick = None
 
     async def _send_bid(
         self,
@@ -1302,7 +1691,7 @@ class JetAgentRuntime:
     ) -> bool:
         obs = self.latest_observation
         assert obs is not None
-        proposals = compute_bid_proposals(
+        proposals = self._proposals(
             obs,
             target,
             hp_needed=hp_needed,
@@ -1313,6 +1702,11 @@ class JetAgentRuntime:
         if not proposals:
             return False
         best = proposals[0]
+        covered_by = (
+            sorted(c.threat_id for c in self._covering(target, self._site_threats()))
+            if config.TASK_PRECEDENCE
+            else []
+        )
         await self.broker.send(
             Message(
                 message_id=self._next_stable_id(
@@ -1330,24 +1724,26 @@ class JetAgentRuntime:
                 context_hash=context_hash,
                 threat_contacts=[c.model_dump() for c in extras],
                 proposals=[p.model_dump() for p in proposals],
+                covered_by=covered_by,
             )
         )
-        self._record_negotiation(
-            {
-                "event": "bid",
-                "tick": obs.tick,
-                "context_hash": context_hash,
-                "contract_id": contract_id,
-                "target_id": target.target_id,
-                "bidder_id": self.agent_id,
-                "proposal_count": len(proposals),
-                "flares_remaining": int(obs.flares_remaining),
-                "flare_capacity": int(obs.flare_capacity),
-                "best_utility": float(best.utility.total),
-                "best_weapon": best.weapon_type,
-                "status": "valid",
-            }
-        )
+        event = {
+            "event": "bid",
+            "tick": obs.tick,
+            "context_hash": context_hash,
+            "contract_id": contract_id,
+            "target_id": target.target_id,
+            "bidder_id": self.agent_id,
+            "proposal_count": len(proposals),
+            "flares_remaining": int(obs.flares_remaining),
+            "flare_capacity": int(obs.flare_capacity),
+            "best_utility": float(best.utility.total),
+            "best_weapon": best.weapon_type,
+            "status": "valid",
+        }
+        if covered_by:
+            event["covered_by"] = covered_by
+        self._record_negotiation(event)
         return True
 
     async def _reprice(self, context_hash: str, contacts: list[ThreatContact]) -> None:
@@ -1372,7 +1768,21 @@ class JetAgentRuntime:
         *,
         manager_id: str | None = None,
         contract_id: str | None = None,
+        handovers: int = 0,
     ) -> None:
+        obs = self.latest_observation
+        if config.MULTI_TASK_COMMITMENT and self.committed_target_id is not None:
+            self._queue_bid_since = None
+            self._enqueue(
+                Commitment(
+                    target_id, payload_offered, weapon_type, manager_id, contract_id,
+                    payload_offered, obs.tick if obs is not None else 0,
+                    obs.payload.get(weapon_type or "", 0) if obs is not None else 0,
+                    handovers,
+                )
+            )
+            return
+        self._head_handovers = handovers
         self.role = "CONTRACTOR"
         self.committed_target_id = target_id
         self.committed_payload = payload_offered
@@ -1389,21 +1799,25 @@ class JetAgentRuntime:
         """Self-heal a CONTRACTOR_PENDING bid that's been waiting too long for a
         decision — the only realistic cause is ACCEPT/REJECT dropped by jamming.
         Mirrors CONTRACT_CLAIM_TTL_TICKS (Phase 9 Part D)."""
-        if self.role != "CONTRACTOR_PENDING" or self.pending_bid_since_tick is None:
-            return
         obs = self.latest_observation
+        queued = self._queue_bid_since is not None and self.role == "CONTRACTOR"
+        if not queued and (
+            self.role != "CONTRACTOR_PENDING" or self.pending_bid_since_tick is None
+        ):
+            return
+        since = self._queue_bid_since if queued else self.pending_bid_since_tick
         # With latency, the decision arrives a whole bid window plus a hop later.
         ttl = config.CONTRACTOR_PENDING_TTL_TICKS
         if self.broker.latency_ticks > 0:
             ttl += self._bid_window_ticks() + self.broker.latency_ticks
             if config.RISK_NORMALISATION_ROUND:
                 ttl += self._bid_window_ticks()
-        if (
-            obs is not None
-            and obs.tick - self.pending_bid_since_tick > ttl
-        ):
-            self.role = "IDLE"
-            self.pending_bid_since_tick = None
+        if obs is not None and obs.tick - since > ttl:
+            if queued:
+                self._queue_bid_since = None
+            else:
+                self.role = "IDLE"
+                self.pending_bid_since_tick = None
 
     def check_contract_progress(self) -> None:
         """Drop a commitment that is going nowhere (Phase 59 watchdog).
@@ -1414,6 +1828,8 @@ class JetAgentRuntime:
         """
         self._lifecycle_tick()
         obs = self.latest_observation
+        if self._tail and obs is not None:
+            self._prune_for_fuel(obs)
         self._remember_identified()
         target = self._identified.get(self.committed_target_id or "")
         if self.role != "CONTRACTOR" or obs is None or target is None:
@@ -1446,11 +1862,10 @@ class JetAgentRuntime:
             }
         )
         self._end_commitment("ABORTED", "NO_PROGRESS")
-        self.role = "IDLE"
         self.committed_target_id = None
         self.committed_weapon_type = None
         self.committed_payload = 0
-        self._progress = None
+        self._advance()
         # ponytail: permanent per jet; forget it on a payload change if one ever matters.
         self._undeliverable.add(target_id)
 
@@ -1471,12 +1886,12 @@ class JetAgentRuntime:
             self.managed_contracts.pop(target_id, None)
             return  # target already destroyed — nothing to re-task
 
-        if self.role != "IDLE":
+        if not self._may_manage():
             return  # busy; do not force-interrupt (Phase 8 scope)
         if self._need(target) <= 0:
             return  # rounds already in the air cover what is left
 
-        self.role = "MANAGER"
+        self._enter_management()
         self.managed_target_id = target_id
         obs = self.latest_observation
         tick = obs.tick if obs is not None else 0
@@ -1494,6 +1909,10 @@ class JetAgentRuntime:
             return
         if self.role == "MANAGER" or self.managed_target_id is not None:
             self._abort_open_management()
+        for c in self._tail:
+            self._post_report(c, "ABORTED", f"RTB_{reason}")
+        self._tail = []
+        self._queue_bid_since = None
         if self.committed_target_id is not None:
             self._end_commitment("ABORTED", f"RTB_{reason}")
         if (
@@ -1829,8 +2248,8 @@ class JetAgentRuntime:
                 self._end_commitment("FAILED", "ROUNDS_EXPENDED")
             self.committed_target_id = None
             self.committed_weapon_type = None
-            self.role = "IDLE"
-            # Fall through to briefed-seek / IDLE via a recursive-free re-entry.
+            self._advance()
+            # Fall through to the next task, briefed-seek or IDLE by re-entry.
             return self.decide_intent()
         distance = math.dist(obs.current_position, target.position)
         # Safety: never STRIKE a memory-only target — must be directly sensing it.
@@ -1982,9 +2401,10 @@ class JetAgentRuntime:
         Uses ``effective_known_targets()`` so Fog-of-War memory/relay contacts
         count as awareness for management and bidding decisions.
         """
-        if self.role != "IDLE" or self.latest_observation is None:
+        if not self._may_manage() or self.latest_observation is None:
             return
         obs = self.latest_observation
+        view = self._bid_view(obs) if self.committed_target_id is not None else obs
         if self._reopen:
             self._remember_identified()
         for target_id in sorted(self._reopen):
@@ -2000,7 +2420,7 @@ class JetAgentRuntime:
             if need <= 0:
                 continue  # in-flight rounds cover it; stay queued in case they miss
             self._reopen.discard(target_id)
-            self.role = "MANAGER"
+            self._enter_management()
             self.managed_target_id = target_id
             self.open_contract_id = self._next_stable_id(
                 self.agent_id, target_id, obs.tick, "REOPEN"
@@ -2015,8 +2435,19 @@ class JetAgentRuntime:
         targets = self.effective_known_targets()
         if config.TARGET_ORDERING:
             targets = sorted(targets, key=self._open_order)
+        covering: dict[str, list[ThreatContact]] = {}
+        if config.TASK_PRECEDENCE:
+            sites = self._site_threats()
+            covering = {t.target_id: self._covering(t, sites) for t in targets}
+            # Stable: uncovered targets first, the rest of the order as it was.
+            targets = sorted(targets, key=lambda t: bool(covering[t.target_id]))
+        held = {c.target_id for c in self._commitments()}
         for target in targets:
-            if target.hp_remaining <= 0:
+            if target.hp_remaining <= 0 or target.target_id in held:
+                continue
+            if covering.get(target.target_id) and self._precedence_defers(
+                target, covering[target.target_id], obs
+            ):
                 continue
             # Live claim check: Observation.claimed is a tick-start snapshot and
             # can be stale when multiple IDLE agents scan concurrently.
@@ -2027,8 +2458,8 @@ class JetAgentRuntime:
             ):
                 continue
             if (
-                obs.total_payload_remaining > 0
-                and compute_bid(obs, target) is None
+                view.total_payload_remaining > 0
+                and compute_bid(view, target) is None
             ):
                 continue
             won = await self.try_become_manager(target)
