@@ -13,6 +13,7 @@ import math
 from functools import cached_property
 
 from wraithnet import config
+from wraithnet.bid_schemas import ThreatContact
 from wraithnet.geometry import angular_distance, bearing_to, is_in_firing_arc
 from wraithnet.schemas import ActionIntent, Observation, TargetInfo
 from wraithnet.weapons_release import (
@@ -154,6 +155,75 @@ class Situation:
     def can_release(self) -> bool:
         return self.lined_up and self.in_arc and self.attitude_ok
 
+    # --- cooperation (Phase 65 Part C) -------------------------------------
+
+    @cached_property
+    def time_on_target(self) -> int:
+        """The tick this jet expects to be in release range."""
+        legs = max(0.0, self.distance - self.weapon.range)
+        return self.obs.tick + math.ceil(legs / self.frame.max_speed)
+
+    @cached_property
+    def defer_release(self) -> bool:
+        """Rounds in flight already cover the target and a peer is due on it first."""
+        agent, target = self.agent, self.target
+        if not config.RELEASE_DECONFLICT or target.unreserved_hp != 0:
+            return False
+        if agent.held_ticks.get(("release", target.target_id), 0) >= config.DECONFLICT_HOLD_TICKS:
+            return False
+        fresh = config.CONTRACT_HEARTBEAT_TICKS * config.CONTRACT_HEARTBEAT_MISS_LIMIT
+        return any(
+            tid == target.target_id
+            and self.obs.tick - heard <= fresh
+            and (tot, peer) < (self.time_on_target, agent.agent_id)
+            for (tid, peer), (tot, heard) in agent._peer_tot.items()
+        )
+
+    @cached_property
+    def covering_sam(self) -> ThreatContact | None:
+        """The nearest live SAM whose envelope covers the target (not the target itself)."""
+        if not config.SUPPRESSION_HOLD:
+            return None
+        pos = self.target.position
+        covering = [
+            c
+            for c in self.agent.known_threat_contacts()
+            if c.kind == "SAM_SITE"
+            and c.threat_id != self.target.target_id
+            and c.engagement_range is not None
+            and math.dist(c.position, pos) <= c.engagement_range
+        ]
+        return min(covering, key=lambda c: math.dist(self.obs.current_position, c.position), default=None)
+
+    @cached_property
+    def suppress_hold(self) -> bool:
+        """At the edge of the covering SAM's envelope, with its suppression still pending."""
+        sam = self.covering_sam
+        if sam is None:
+            return False
+        if self.agent.held_ticks.get(("suppress", self.target.target_id), 0) >= (
+            config.SUPPRESSION_TIMEOUT_TICKS
+        ):
+            return False
+        edge = math.dist(self.obs.current_position, sam.position) - sam.engagement_range
+        return 0.0 < edge <= config.SUPPRESSION_EDGE_MARGIN
+
+    def orbit(self, centre: tuple[float, float], radius: float) -> float:
+        """Heading of a circle round ``centre``, biased inward or outward by the radial error."""
+        err = max(-1.0, min(1.0, (math.dist(self.obs.current_position, centre) - radius) / radius))
+        return (bearing_to(self.obs.current_position, centre) + 90.0 - 60.0 * err) % 360.0
+
+    def hold(self, kind: str, heading: float) -> ActionIntent:
+        key = (kind, self.target.target_id)
+        self.agent.held_ticks[key] = self.agent.held_ticks.get(key, 0) + 1
+        return self.intent(
+            "IDLE",
+            desired_heading=heading,
+            desired_pitch_deg=0.0,
+            desired_altitude=self.run_in_alt,
+            speed_fraction=config.LOITER_SPEED_FRACTION,
+        )
+
 
 class Recover:
     """Fly home (RTB). The world eases the final approach itself."""
@@ -191,7 +261,7 @@ class Release:
     name = "RELEASE"
 
     def applies(self, s: Situation) -> bool:
-        return s.target is not None and s.can_release
+        return s.target is not None and s.can_release and not s.defer_release
 
     def intent(self, s: Situation) -> ActionIntent:
         agent, target = s.agent, s.target
@@ -207,6 +277,19 @@ class Release:
             fields["desired_pitch_deg"] = s.delivery.desired_pitch_deg
             fields["desired_roll_deg"] = s.delivery.desired_roll_deg
         return s.intent("LAUNCH" if s.weapon.guidance != "NONE" else "STRIKE", **fields)
+
+
+class Deconflict:
+    """Ready to fire, but rounds in flight already cover the target and a peer
+    arrives first: circle slowly, and fire once a round misses."""
+
+    name = "DECONFLICT"
+
+    def applies(self, s: Situation) -> bool:
+        return s.target is not None and s.can_release and s.defer_release
+
+    def intent(self, s: Situation) -> ActionIntent:
+        return s.hold("release", s.orbit(s.target.position, s.orbit_radius))
 
 
 class LineUp:
@@ -239,7 +322,7 @@ class RunIn:
     name = "RUN-IN"
 
     def applies(self, s: Situation) -> bool:
-        return s.target is not None and not s.lined_up
+        return s.target is not None and not s.lined_up and not s.suppress_hold
 
     def intent(self, s: Situation) -> ActionIntent:
         target, obs = s.target, s.obs
@@ -287,6 +370,20 @@ class RunIn:
             desired_pitch_deg=0.0,
             desired_altitude=s.run_in_alt,
         )
+
+
+class Standoff:
+    """Assigned a target inside a live SAM envelope: wait at its edge for the
+    SAM to be suppressed (or the timeout), circling it."""
+
+    name = "STANDOFF"
+
+    def applies(self, s: Situation) -> bool:
+        return s.target is not None and not s.lined_up and s.suppress_hold
+
+    def intent(self, s: Situation) -> ActionIntent:
+        sam = s.covering_sam
+        return s.hold("suppress", s.orbit(sam.position, sam.engagement_range + config.SUPPRESSION_EDGE_MARGIN))
 
 
 class Seek:
@@ -342,4 +439,6 @@ class Hold:
         return s.intent("IDLE", desired_pitch_deg=0.0, desired_altitude=s.cruise_alt)
 
 
-BEHAVIOURS = (Recover(), Release(), LineUp(), RunIn(), Seek(), Loiter(), Hold())
+BEHAVIOURS = (
+    Recover(), Release(), Deconflict(), LineUp(), Standoff(), RunIn(), Seek(), Loiter(), Hold()
+)

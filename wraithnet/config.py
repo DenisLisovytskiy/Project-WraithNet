@@ -1061,6 +1061,19 @@ ROUTE_DETOUR_BOUND: float = 2.0
 # Envelopes are planned around this much wider than they are.
 ROUTE_ENVELOPE_MARGIN: float = 2.0
 
+# Phase 65 Part C: two behaviours that need no new sensing.
+# RELEASE_DECONFLICT: contractors share their time on target in HEARTBEATs (so it
+# needs RADIO_CONTRACT_LIFECYCLE); one that would release after a peer, while rounds
+# in flight already cover the target, circles at slow speed for up to this many ticks
+# and fires as soon as a round misses.
+RELEASE_DECONFLICT: bool = False
+DECONFLICT_HOLD_TICKS: int = 30
+# SUPPRESSION_HOLD: a jet assigned a target inside a live SAM envelope waits just
+# outside it until the SAM is gone, for at most this many ticks.
+SUPPRESSION_HOLD: bool = False
+SUPPRESSION_EDGE_MARGIN: float = 3.0
+SUPPRESSION_TIMEOUT_TICKS: int = 120
+
 
 
 # --- Jet health / SAM (Phase 8) ---

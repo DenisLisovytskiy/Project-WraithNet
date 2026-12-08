@@ -289,6 +289,10 @@ class JetAgentRuntime:
         self._commit_tick: int = 0
         # Manager side: (target_id, contractor_id) -> tick we last heard of them.
         self._contractor_heard: dict[tuple[str, str], int] = {}
+        # Phase 65 Part C: (target_id, peer) -> (their time on target, tick heard), and
+        # ticks spent holding, by ("release" | "suppress", target_id).
+        self._peer_tot: dict[tuple[str, str], tuple[int, int]] = {}
+        self.held_ticks: dict[tuple[str, str], int] = {}
         # Targets whose contractor was lost while we were busy; reopened when idle.
         self._reopen: set[str] = set()
         # Phase 62 Part B: target_id -> (manager_id, contract_id, claim tick, heard tick).
@@ -606,6 +610,23 @@ class JetAgentRuntime:
             self._on_release(message)
             return
         if message.message_type == "HEARTBEAT":
+            if message.time_on_target is not None and message.peer_id is not None:
+                self._peer_tot[(message.target_id, message.peer_id)] = (
+                    message.time_on_target, message.tick
+                )
+                return
+            if message.time_on_target is not None:
+                for peer in sorted(
+                    self.managed_contracts.get(message.target_id, set()) - {message.sender_id}
+                ):
+                    self._post(
+                        "HEARTBEAT",
+                        message.target_id,
+                        receiver_id=peer,
+                        contract_id=message.contract_id,
+                        time_on_target=message.time_on_target,
+                        peer_id=message.sender_id,
+                    )
             key = (message.target_id, message.sender_id)
             if key in self._contractor_heard:
                 self._contractor_heard[key] = message.tick
@@ -1183,6 +1204,13 @@ class JetAgentRuntime:
         elif not self.managed_contracts.get(target_id):
             self._release_claim(target_id)
 
+    def _time_on_target(self, c: Commitment) -> int | None:
+        """The tick we expect to be in release range, for the task we are flying."""
+        s = self.situation
+        if not config.RELEASE_DECONFLICT or s is None or s.target is None:
+            return None
+        return s.time_on_target if s.target.target_id == c.target_id else None
+
     def _lifecycle_tick(self) -> None:
         """Heartbeats out, missed heartbeats in, claim re-announcements."""
         obs = self.latest_observation
@@ -1200,6 +1228,7 @@ class JetAgentRuntime:
                         contract_id=c.contract_id or "unknown",
                         position=obs.current_position,
                         rounds_committed=c.payload,
+                        time_on_target=self._time_on_target(c),
                     )
             limit = period * config.CONTRACT_HEARTBEAT_MISS_LIMIT
             for (target_id, contractor_id), heard in sorted(self._contractor_heard.items()):
