@@ -34,6 +34,10 @@ class Situation:
         self.cruise_alt = cruise_alt
         self.target = target
 
+    def steer(self, goal: tuple[float, float]) -> tuple[tuple[float, float], bool]:
+        """Where to fly on the way to ``goal`` (Part B), and whether it is ``goal``."""
+        return self.agent.steer(self.obs, goal)
+
     def intent(self, action_type: str, **fields) -> ActionIntent:
         return ActionIntent(
             agent_id=self.agent.agent_id,
@@ -160,10 +164,13 @@ class Recover:
         return s.role == "RTB"
 
     def intent(self, s: Situation) -> ActionIntent:
-        obs, home = s.obs, s.obs.home_base
+        obs = s.obs
+        home, direct = s.steer(obs.home_base)
         bearing = bearing_to(obs.current_position, home)
         error = math.radians((bearing - obs.current_heading + 180.0) % 360.0 - 180.0)
-        if math.dist(obs.current_position, home) < 2.0 * s.turn_radius * abs(math.sin(error)):
+        if direct and math.dist(obs.current_position, home) < 2.0 * s.turn_radius * abs(
+            math.sin(error)
+        ):
             # Base inside the turning circle: a max-rate turn would orbit it
             # forever, so open the range on the current heading first.
             bearing = obs.current_heading
@@ -236,6 +243,15 @@ class RunIn:
 
     def intent(self, s: Situation) -> ActionIntent:
         target, obs = s.target, s.obs
+        waypoint, last_leg = s.steer(target.position)
+        if not last_leg:
+            return s.intent(
+                "MOVE",
+                target_position=waypoint,
+                desired_heading=bearing_to(obs.current_position, waypoint),
+                desired_pitch_deg=0.0,
+                desired_altitude=s.run_in_alt,
+            )
         if s.distance <= 1e-9:
             # Coincident with remembered coords but no live sense — hold the
             # waypoint so the next tick can reacquire without a /0 gate.
@@ -282,10 +298,11 @@ class Seek:
         return bool(s.waypoints) and not s.on_station
 
     def intent(self, s: Situation) -> ActionIntent:
+        point, _goal = s.steer(s.nearest)
         return s.intent(
             "MOVE",
-            target_position=s.nearest,
-            desired_heading=bearing_to(s.obs.current_position, s.nearest),
+            target_position=point,
+            desired_heading=bearing_to(s.obs.current_position, point),
             desired_pitch_deg=0.0,
             desired_altitude=s.cruise_alt,
         )

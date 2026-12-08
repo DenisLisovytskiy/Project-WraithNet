@@ -42,7 +42,8 @@ from wraithnet.altitude_tactics import climb_rate, pitch_lag_ticks, transit_alti
 from wraithnet.behaviours import BEHAVIOURS, Situation
 from wraithnet.broker import MessageBroker
 from wraithnet.config import BROADCAST_ID
-from wraithnet.tour import best_insertion, tour_length
+from wraithnet.routing import RoutePlanner, planner_for
+from wraithnet.tour import best_insertion
 from wraithnet.weapons_release import attack_altitude, release_reachable
 from wraithnet.schemas import ActionIntent, InboundThreat, Message, Observation, TargetInfo
 
@@ -76,17 +77,23 @@ def compute_bid_proposals(
     ``tour`` is the bidder's queued targets in order (Phase 64): the bid is the
     marginal cost of inserting this one, and none if the tour no longer fits the fuel.
     """
+    contacts = threat_contacts if threat_contacts is not None else _threat_contacts_from_observation(
+        observation
+    )
+    planner = route_planner(observation, contacts)
     if tour:
         slot, _extra = best_insertion(
             observation.current_position, tour, tuple(target.position),
             observation.home_base, first=1,
         )
-        if not tour_fuel_ok(observation, [*tour[:slot], tuple(target.position), *tour[slot:]]):
+        stops = [*tour[:slot], tuple(target.position), *tour[slot:]]
+        if not tour_fuel_ok(observation, stops, planner):
             return []
+    elif config.ROUTE_PLANNING and not tour_fuel_ok(
+        observation, [tuple(target.position)], planner
+    ):
+        return []
     ask = target.hp_remaining if hp_needed is None else hp_needed
-    contacts = threat_contacts if threat_contacts is not None else _threat_contacts_from_observation(
-        observation
-    )
     guns = (
         nearby_guns(observation, [*contacts, *remembered])
         if config.THREAT_MEMORY
@@ -128,17 +135,43 @@ def compute_bid_proposals(
         ),
         home_position=tuple(observation.home_base),
         tour=tour,
+        planner=planner,
     )
 
 
-def tour_fuel_ok(observation: Observation, stops: Sequence[tuple[float, float]]) -> bool:
-    """Enough fuel to fly the stops in order and then recover, with the RTB margin."""
+def route_planner(
+    observation: Observation, contacts: Sequence[ThreatContact]
+) -> RoutePlanner | None:
+    """The planner for the threats in ``contacts``; None flies the straight line."""
+    return planner_for(
+        contacts,
+        observation.map_extent,
+        config.JET_FRAME_CATALOG[observation.frame_type].cruise_altitude,
+        observation.altitude_rules.gun_ceiling_margin,
+    )
+
+
+def tour_fuel_ok(
+    observation: Observation,
+    stops: Sequence[tuple[float, float]],
+    planner: RoutePlanner | None = None,
+) -> bool:
+    """Enough fuel to fly the stops in order and then recover, with the RTB margin.
+
+    With a ``planner`` the legs are the routes it plans, not straight lines."""
     frame = config.JET_FRAME_CATALOG.get(observation.frame_type)
     if frame is None:
         return True
-    length = tour_length(observation.current_position, stops, observation.home_base)
-    needed = length / frame.max_speed * frame.fuel_burn_per_tick
-    return observation.fuel > needed * config.RTB_FUEL_SAFETY_MARGIN
+    path = list(zip(
+        [observation.current_position, *stops], [*stops, observation.home_base]
+    ))
+    margin = frame.fuel_burn_per_tick / frame.max_speed * config.RTB_FUEL_SAFETY_MARGIN
+    length = sum(math.dist(a, b) for a, b in path)
+    # Plan only when a detour could matter: the fuel is within ROUTE_DETOUR_BOUND
+    # times what the straight line needs.
+    if planner is not None and observation.fuel <= length * margin * config.ROUTE_DETOUR_BOUND:
+        length = sum(planner.length(a, b) for a, b in path)
+    return observation.fuel > length * margin
 
 
 @dataclass
@@ -202,6 +235,11 @@ class JetAgentRuntime:
         # was chosen in (tests check that exactly one behaviour applied).
         self.behaviour: str | None = None
         self.situation: Situation | None = None
+        # Part B: the route being flown, as (goal, planner, points still to fly),
+        # how often one was planned, and the planned way home last priced.
+        self._route: tuple[tuple[float, float], RoutePlanner, list] | None = None
+        self.route_replans: int = 0
+        self._home_distance: tuple[RoutePlanner, tuple[int, int], float] | None = None
         self.rtb_reason: str | None = None
         self.latest_observation: Observation | None = None
         # target_id -> (info, last_updated_tick); Phase 7 fog-of-war memory
@@ -835,7 +873,7 @@ class JetAgentRuntime:
 
     def _prune_for_fuel(self, obs: Observation) -> None:
         """Hand back the last queued task while the tour no longer fits the fuel."""
-        while self._tail and not tour_fuel_ok(obs, self._tour_stops()):
+        while self._tail and not tour_fuel_ok(obs, self._tour_stops(), self._planner(obs)):
             c = self._tail[-1]
             self._record_negotiation(
                 {
@@ -2022,15 +2060,63 @@ class JetAgentRuntime:
         self.rtb_reason = None
         return True
 
+    def _planner(self, obs: Observation) -> RoutePlanner | None:
+        """The route planner for what this jet knows of the threats, if routing is on."""
+        if not config.ROUTE_PLANNING:
+            return None
+        return route_planner(obs, self.known_threat_contacts())
+
+    def steer(
+        self, obs: Observation, goal: tuple[float, float]
+    ) -> tuple[tuple[float, float], bool]:
+        """(point to fly at, whether that is ``goal`` itself) on the way to ``goal``:
+        the next waypoint of a route around known threats. A route is re-planned
+        when the goal moves or the threat picture changes, not every tick."""
+        planner = self._planner(obs)
+        if planner is None:
+            self._route = None
+            return goal, True
+        route = self._route
+        if route is None or route[1] is not planner or math.dist(route[0], goal) >= 1.0:
+            route = self._route = (goal, planner, planner.waypoints(obs.current_position, goal))
+            self.route_replans += 1
+        points = route[2]
+        frame = config.JET_FRAME_CATALOG[obs.frame_type]
+        turn_radius = frame.max_speed / math.radians(frame.turn_rate_deg_per_tick)
+        reach = max(frame.max_speed, 0.5 * turn_radius)
+        while len(points) > 1 and math.dist(obs.current_position, points[0]) <= reach:
+            points.pop(0)
+        return points[0], len(points) == 1
+
+    def _distance_home(self, obs: Observation) -> float:
+        """Straight line home, or the length of the route planned around known threats."""
+        planner = self._planner(obs)
+        if planner is None:
+            return math.dist(obs.current_position, obs.home_base)
+        cell = (
+            int(obs.current_position[0] // planner.cell),
+            int(obs.current_position[1] // planner.cell),
+        )
+        held = self._home_distance
+        if held is None or held[0] is not planner or held[1] != cell:
+            length = planner.length(obs.current_position, obs.home_base)
+            held = self._home_distance = (planner, cell, length)
+        return held[2]
+
     def bingo_fuel_reached(self) -> bool:
         obs = self.latest_observation
         if obs is None or self.role == "RTB":
             return False
         frame = config.JET_FRAME_CATALOG[obs.frame_type]
-        distance_home = math.dist(obs.current_position, obs.home_base)
-        ticks_home = distance_home / frame.max_speed
-        bingo = ticks_home * frame.fuel_burn_per_tick * config.RTB_FUEL_SAFETY_MARGIN
-        return obs.fuel <= bingo
+        per_unit = frame.fuel_burn_per_tick / frame.max_speed * config.RTB_FUEL_SAFETY_MARGIN
+        straight = math.dist(obs.current_position, obs.home_base)
+        if obs.fuel <= straight * per_unit:
+            return True
+        # Plan the way home only when a detour could matter (see tour_fuel_ok).
+        return (
+            obs.fuel <= straight * per_unit * config.ROUTE_DETOUR_BOUND
+            and obs.fuel <= self._distance_home(obs) * per_unit
+        )
 
     def _select_defensive_threat(
         self, obs: Observation
