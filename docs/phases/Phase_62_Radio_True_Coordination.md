@@ -1,5 +1,7 @@
 # Phase 62 — Radio-True Coordination (Remove the Omniscient Shortcuts)
 
+> **Status: Done.** Switches in `wraithnet/config.py` (`RADIO_CONTRACT_LIFECYCLE`, `RADIO_CLAIMS`, `RADIO_RANGE`/`RADIO_RELAY`/`RADIO_LATENCY_TICKS`/`RADIO_LOSS_PROBABILITY`, `RADIO_MISSION_BY_KNOWLEDGE`), link model in `wraithnet/broker.py`, protocol in `wraithnet/agents.py`, tests in `tests/test_radio_coordination.py`, sweep in `experiments/radio_v1.json` and [report 27](../27_Radio_Coordination_Report.md). With all parts on and a perfect link, the solve rate is within ±3 pp of baseline on every preset.
+
 > **LLM implementation prompt:** Assume Phases 0–61 are complete. Read `docs/23_Project_State_Audit_and_Next_Phases_Roadmap.md` §5 and the current `wraithnet/broker.py`, `wraithnet/bridge.py` and `wraithnet/agents.py` before coding. The README says there is no central commander and that jets coordinate only over a jammable radio. Four mechanisms currently bypass the radio. Replace each with a message-based equivalent, one part at a time, each behind a scenario/config switch so Phase 61 can compare old and new. Run the Phase 57 seed sweep after every part and record the outcome table in the PR.
 
 ## Goal

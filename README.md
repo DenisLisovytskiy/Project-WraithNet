@@ -88,7 +88,9 @@ sequenceDiagram
     participant B as Broker / Radio net
     participant C1 as Jet B
     participant C2 as Jet C
-    M->>B: try_open_contract(SAM_01)  — claim target
+    M-->>C1: CLAIM (SAM_01, claim tick)
+    M-->>C2: CLAIM
+    Note over M,C2: rival claims: earliest tick wins,<br/>then the smaller manager id; the loser sends RELEASE
     M-->>C1: CFP (target, HP needed)
     M-->>C2: CFP
     M-->>C1: RISK_UPDATE (manager's threat contacts)
@@ -99,10 +101,16 @@ sequenceDiagram
     M-->>C1: ACCEPT
     M-->>C2: REJECT
     C1->>C1: plan attack run (altitude band, release envelope)
-    Note over M,B: the claim clears when the target is destroyed<br/>or the claim time limit expires
+    loop every 5 ticks while committed
+        C1-->>M: HEARTBEAT (position, rounds committed)
+    end
+    C1-->>M: REPORT (DONE / FAILED / ABORTED, rounds expended)
+    Note over M: FAILED, ABORTED or 3 missed heartbeats:<br/>re-auction the shortfall (new CFP)
+    M-->>C2: RELEASE (when giving the target up)
+    C1-->>C2: MISSION_COMPLETE (first jet to believe every briefed target is dead)
 ```
 
-The contractor does not report back to the manager: there is no `DONE` message in the protocol today. Adding contract lifecycle messages is [Phase 62](docs/phases/Phase_62_Radio_True_Coordination.md).
+All of this travels over the radio net, so a message can be jammed, out of range, late or lost. [Phase 62](docs/phases/Phase_62_Radio_True_Coordination.md) moved claims, contract lifecycle and mission completion onto the radio; each part has a switch in `config.py` (`RADIO_CLAIMS`, `RADIO_CONTRACT_LIFECYCLE`, `RADIO_MISSION_BY_KNOWLEDGE`, and the link model `RADIO_RANGE`, `RADIO_RELAY`, `RADIO_LATENCY_TICKS`, `RADIO_LOSS_PROBABILITY`). With every switch off, the broker keeps the legacy claim registry and the bridge tells managers about losses, as before.
 
 The protocol keeps working when things go wrong:
 
@@ -110,6 +118,8 @@ The protocol keeps working when things go wrong:
 - **Lost contractors** (shot down or out of fuel) trigger a re-auction.
 - **Stale claims** expire after a configurable time limit, so no target stays locked forever.
 - **Risk-aware bids** include known IR and radar threats. With no threats, the bid scores reduce to the original baseline.
+
+**How good is it?** [Report 26](docs/26_Allocation_Experiment_Report.md) measures CNP against five yardstick allocators on 100 seeds per preset. The honest answer is "not yet better than greedy". On STANDARD, CNP solves 80% of missions [73–88, 95% CI] against 86% for "nearest jet takes nearest target". A central planner with the same knowledge reaches 89%, and one that sees the ground truth reaches 97%. On NIGHTMARE, CNP loses 1.57 jets per mission against 1.09 for random assignment. One command reproduces the table: `python -m wraithnet.experiment --matrix experiments/allocation_v1.json`.
 
 **Altitude is a tactical choice.** In transit, a jet climbs over the highest known gun ceiling. Inside a SAM's low-level radius, it drops to the clearance floor, under the radar's minimum engagement height. Unguided weapons force a descent to release height. A predictive terrain look-ahead overrides all of this whenever a flown climb couldn't clear what's ahead.
 

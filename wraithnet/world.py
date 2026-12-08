@@ -2880,10 +2880,11 @@ class WraithNetModel(mesa.Model):
             for jammer in self.jammers.values()
         )
 
-    def build_observation(self, agent_id: str, broker: MessageBroker) -> Observation:
-        jet = self.jets[agent_id]  # KeyError if destroyed — Bridge must not call this
-        # Direct sensor readings only — remembered/relayed targets live in the
-        # agent's world_view (Phase 7), not here.
+    def target_infos(
+        self, jet: JetAgent, broker: MessageBroker, *, sensed_only: bool = True
+    ) -> list[TargetInfo]:
+        """Targets as ``jet`` would see them: in sensor range with line of
+        sight, or (``sensed_only=False``) every one, as ground truth."""
         known_targets = [
             TargetInfo(
                 target_id=t.target_id,
@@ -2895,7 +2896,8 @@ class WraithNetModel(mesa.Model):
                 min_overflight_altitude=self._min_overflight_altitude(jet, t.position),
             )
             for t in self.targets.values()
-            if math.dist(jet.pos, t.position) <= config.SENSOR_RADIUS
+            if not sensed_only
+            or math.dist(jet.pos, t.position) <= config.SENSOR_RADIUS
             and self.has_combat_los(
                 jet.pos,
                 jet.altitude,
@@ -2904,13 +2906,15 @@ class WraithNetModel(mesa.Model):
             )
         ]
         # Phase 41: expose live corvettes as SURFACE_VESSEL CNP targets.
+        # Phase 62 Part D: a sensor also sees wrecks (hp 0), so a jet can learn
+        # a mobile subject is dead without being told by the world.
+        show_wrecks = config.RADIO_MISSION_BY_KNOWLEDGE
         for cv in self.corvettes.values():
-            if cv.is_destroyed or not are_hostile(jet.faction, cv.faction):
+            if (cv.is_destroyed and not show_wrecks) or not are_hostile(jet.faction, cv.faction):
                 continue
-            if math.dist(jet.pos, cv.position) > config.SENSOR_RADIUS:
-                continue
-            if not self.has_combat_los(
-                jet.pos, jet.altitude, cv.position, 0.0
+            if sensed_only and (
+                math.dist(jet.pos, cv.position) > config.SENSOR_RADIUS
+                or not self.has_combat_los(jet.pos, jet.altitude, cv.position, 0.0)
             ):
                 continue
             known_targets.append(
@@ -2928,15 +2932,16 @@ class WraithNetModel(mesa.Model):
             )
         # Phase 43: expose live tanks as GROUND_VEHICLE CNP/strike targets.
         for tank in self.tanks.values():
-            if tank.is_destroyed or not are_hostile(jet.faction, tank.faction):
+            if (tank.is_destroyed and not show_wrecks) or not are_hostile(jet.faction, tank.faction):
                 continue
-            if math.dist(jet.pos, tank.position) > config.SENSOR_RADIUS:
-                continue
-            if not self.has_combat_los(
-                jet.pos,
-                jet.altitude,
-                tank.position,
-                TANK_FRAME_CATALOG[tank.frame_type].sight_height,
+            if sensed_only and (
+                math.dist(jet.pos, tank.position) > config.SENSOR_RADIUS
+                or not self.has_combat_los(
+                    jet.pos,
+                    jet.altitude,
+                    tank.position,
+                    TANK_FRAME_CATALOG[tank.frame_type].sight_height,
+                )
             ):
                 continue
             known_targets.append(
@@ -2952,6 +2957,13 @@ class WraithNetModel(mesa.Model):
                     ),
                 )
             )
+        return known_targets
+
+    def build_observation(self, agent_id: str, broker: MessageBroker) -> Observation:
+        jet = self.jets[agent_id]  # KeyError if destroyed — Bridge must not call this
+        # Direct sensor readings only — remembered/relayed targets live in the
+        # agent's world_view (Phase 7), not here.
+        known_targets = self.target_infos(jet, broker)
         observed_gun_threats = self._observed_aaa_threats_for(jet)
         inbound = self._inbound_threats_for(jet)
         base_id = jet.active_base_id
@@ -2971,6 +2983,12 @@ class WraithNetModel(mesa.Model):
         alt_available = (
             alt_id is not None and self._base_available(alt_id)
         )
+        if config.RADIO_MISSION_BY_KNOWLEDGE:
+            brief = self._briefed_subjects(include_destroyed=True)
+            brief_ids = [sid for sid, _xy in brief]
+            brief_xy = [xy for _sid, xy in brief]
+        else:
+            brief_ids, brief_xy = [], self._briefed_seek_positions()
         return Observation(
             agent_id=agent_id,
             tick=self.tick,
@@ -3006,7 +3024,8 @@ class WraithNetModel(mesa.Model):
             alternate_base_available=alt_available,
             recovery_route_forecast=route_forecast,
             observed_gun_threats=observed_gun_threats,
-            briefed_seek_positions=self._briefed_seek_positions(),
+            briefed_seek_positions=brief_xy,
+            briefed_subject_ids=brief_ids,
             altitude_rules=self.altitude_rules,
             map_diagonal=config.max_grid_distance(
                 self._scenario.grid_width, self._scenario.grid_height
@@ -3044,17 +3063,25 @@ class WraithNetModel(mesa.Model):
 
     def _briefed_seek_positions(self) -> list[tuple[float, float]]:
         """XY waypoints for incomplete required DESTROY subjects (mission brief)."""
-        positions: list[tuple[float, float]] = []
+        return [xy for _sid, xy in self._briefed_subjects(include_destroyed=False)]
+
+    def _briefed_subjects(self, *, include_destroyed: bool) -> list[tuple[str, tuple[float, float]]]:
+        """(subject_id, xy) for required DESTROY subjects.
+
+        ``include_destroyed`` (Phase 62 Part D) keeps dead subjects in the brief
+        so the brief itself does not tell the jets which ones are done.
+        """
+        subjects: list[tuple[str, tuple[float, float]]] = []
         for obj in self.mission_objectives:
             if obj.objective_type != "DESTROY" or not obj.required:
                 continue
             for sid in obj.subject_ids:
-                if self._is_subject_destroyed(sid):
+                if not include_destroyed and self._is_subject_destroyed(sid):
                     continue
                 xy = self._subject_xy(sid)
                 if xy is not None:
-                    positions.append(xy)
-        return positions
+                    subjects.append((sid, xy))
+        return subjects
 
     def _observed_aaa_threats_for(self, jet: JetAgent) -> list[ObservedGunThreat]:
         """Expose sensed AAA envelopes as typed threat contacts (Phase 42)."""

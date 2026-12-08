@@ -102,6 +102,7 @@ async def run_scenario(
     *,
     max_ticks: int = 1000,
     trace: bool = True,
+    allocator: str = "cnp",
 ) -> WraithNetBridge:
     sinks: list[TraceSink] = []
     recorder = None
@@ -115,7 +116,7 @@ async def run_scenario(
         sinks.append(live_server)
         print(f"Live stream listening on {live_host}:{live_server.port}")
 
-    bridge = WraithNetBridge(sinks=sinks, scenario=scenario)
+    bridge = WraithNetBridge(sinks=sinks, scenario=scenario, allocator=allocator)
     try:
         await bridge.run(max_ticks=max_ticks)
     finally:

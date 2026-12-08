@@ -1,0 +1,27 @@
+{
+  "name": "weights_v1",
+  "description": "Phase 61 Part E: each bid-utility weight moved one at a time, CNP only, paired per seed with the default weights. UTILITY_* and SCARCE_* price every bid when no threat is known; BID_W_* price bids once a threat is known (Phase 45).",
+  "max_ticks": 1000,
+  "presets": ["STANDARD", "CONTESTED"],
+  "seeds": "0-99",
+  "baseline_cell": "default",
+  "cells": [
+    {"cell": "default"},
+    {"cell": "UTILITY_W_WEAPON=5", "config_overrides": {"UTILITY_W_WEAPON": 5.0}},
+    {"cell": "UTILITY_W_WEAPON=20", "config_overrides": {"UTILITY_W_WEAPON": 20.0}},
+    {"cell": "UTILITY_W1=0", "config_overrides": {"UTILITY_W1": 0.0}},
+    {"cell": "UTILITY_W1=2", "config_overrides": {"UTILITY_W1": 2.0}},
+    {"cell": "UTILITY_W2=0", "config_overrides": {"UTILITY_W2": 0.0}},
+    {"cell": "UTILITY_W2=1", "config_overrides": {"UTILITY_W2": 1.0}},
+    {"cell": "SCARCE_WEAPON_OFF_ROLE_FACTOR=0.25", "config_overrides": {"SCARCE_WEAPON_OFF_ROLE_FACTOR": 0.25}},
+    {"cell": "SCARCE_WEAPON_OFF_ROLE_FACTOR=1", "config_overrides": {"SCARCE_WEAPON_OFF_ROLE_FACTOR": 1.0}},
+    {"cell": "BID_W_CAPABILITY=0.15", "config_overrides": {"BID_W_CAPABILITY": 0.15}},
+    {"cell": "BID_W_CAPABILITY=0.55", "config_overrides": {"BID_W_CAPABILITY": 0.55}},
+    {"cell": "BID_W_REACH=0.05", "config_overrides": {"BID_W_REACH": 0.05}},
+    {"cell": "BID_W_REACH=0.45", "config_overrides": {"BID_W_REACH": 0.45}},
+    {"cell": "BID_W_SURVIVAL=0.05", "config_overrides": {"BID_W_SURVIVAL": 0.05}},
+    {"cell": "BID_W_SURVIVAL=0.45", "config_overrides": {"BID_W_SURVIVAL": 0.45}},
+    {"cell": "BID_W_RECOVERY=0", "config_overrides": {"BID_W_RECOVERY": 0.0}},
+    {"cell": "BID_W_RECOVERY=0.3", "config_overrides": {"BID_W_RECOVERY": 0.3}}
+  ]
+}

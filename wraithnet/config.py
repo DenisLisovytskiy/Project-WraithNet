@@ -879,6 +879,15 @@ SCARCE_WEAPON_ROLES: dict[str, tuple[str, ...]] = {
 }
 SCARCE_WEAPON_OFF_ROLE_FACTOR: float = 0.5
 
+# Phase 45 risk-aware score, used once any threat is known (bid_utility.score_bid).
+BID_W_CAPABILITY: float = 0.35
+BID_W_REACH: float = 0.25
+BID_W_SURVIVAL: float = 0.25
+BID_W_RECOVERY: float = 0.15
+
+# Phase 61 yardstick only: price every bid with the pre-Phase-45 scalar formula.
+BID_UTILITY_LEGACY: bool = False
+
 
 
 # --- Sensor radius (populated in Observation starting Phase 6; filtering starts Phase 7) ---
@@ -967,6 +976,31 @@ def contract_claim_ttl_for_grid(grid_width: float, grid_height: float) -> int:
 # --- Messaging ---
 
 BROADCAST_ID: str = "BROADCAST"
+
+# --- Radio-true coordination (Phase 62) ---
+# Each switch replaces one omniscient shortcut with messages; all off reproduces
+# Phase 61 exactly. Override per run with --config-override.
+
+# Part A: contractors REPORT to their manager and send HEARTBEATs; the manager
+# re-auctions on REPORT FAILED/ABORTED or missed heartbeats, not on a bridge call.
+RADIO_CONTRACT_LIFECYCLE: bool = False
+CONTRACT_HEARTBEAT_TICKS: int = 5
+CONTRACT_HEARTBEAT_MISS_LIMIT: int = 3
+
+# Part B: target claims are broadcast CLAIMs held in each jet's memory, not a
+# shared registry in the broker.
+RADIO_CLAIMS: bool = False
+
+# Part C: link model. None range = unlimited; relay is one hop through any
+# unjammed jet in range of both ends; loss is keyed on (message, receiver).
+RADIO_RANGE: float | None = None
+RADIO_RELAY: bool = False
+RADIO_LATENCY_TICKS: int = 0
+RADIO_LOSS_PROBABILITY: float = 0.0
+
+# Part D: a jet goes home when it believes the briefed DESTROY subjects are
+# dead and says so (MISSION_COMPLETE), not when the world model says so.
+RADIO_MISSION_BY_KNOWLEDGE: bool = False
 
 
 
