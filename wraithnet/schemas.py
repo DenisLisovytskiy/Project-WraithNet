@@ -260,6 +260,8 @@ class Observation(BaseModel):
 
     # Battlespace diagonal for CNP distance normalization (scenario-aware).
     map_diagonal: float = Field(default=MAX_GRID_DISTANCE, gt=0.0)
+    # Phase 65: the battlespace's width and height, for planning routes inside it.
+    map_extent: tuple[float, float] = (_config.GRID_WIDTH, _config.GRID_HEIGHT)
     altitude_rules: AltitudeRules = Field(default_factory=AltitudeRules)
 
 
@@ -398,6 +400,10 @@ class Message(BaseModel):
     rounds_expended: Optional[int] = None
     rounds_committed: Optional[int] = None
     position: Optional[tuple[float, float]] = None
+    # HEARTBEAT (Phase 65 Part C): tick the sender expects to be in release range;
+    # the manager relays it to the other contractors with ``peer_id`` = the sender.
+    time_on_target: Optional[int] = None
+    peer_id: Optional[str] = None
     # CLAIM: the tick the claim was first made; ranks rival claims (earliest wins).
     claim_tick: Optional[int] = None
     # ACCEPT: how often this task was handed back so far (Phase 64 Part C).

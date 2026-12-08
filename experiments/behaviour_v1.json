@@ -1,0 +1,17 @@
+{
+  "name": "behaviour_v1",
+  "description": "Phase 65: threat-aware routing (B), release deconfliction in time and suppression standoff (C). Routing is judged against the Phase 63 route-priced swarm it plans over (threat); deconfliction needs the radio contract lifecycle, so it is judged against life; suppression standoff needs threat memory, so it is judged against threat.",
+  "max_ticks": 1000,
+  "presets": ["TRAINING", "STANDARD", "CONTESTED", "NIGHTMARE"],
+  "seeds": "0-99",
+  "baseline_cell": "baseline",
+  "cells": [
+    {"cell": "baseline"},
+    {"cell": "threat", "config_overrides": {"THREAT_MEMORY": true, "ROUTE_EXPOSURE": true}},
+    {"cell": "B_route", "baseline": "threat", "config_overrides": {"THREAT_MEMORY": true, "ROUTE_EXPOSURE": true, "ROUTE_PLANNING": true}},
+    {"cell": "life", "config_overrides": {"RADIO_CONTRACT_LIFECYCLE": true}},
+    {"cell": "C_deconflict", "baseline": "life", "config_overrides": {"RADIO_CONTRACT_LIFECYCLE": true, "RELEASE_DECONFLICT": true}},
+    {"cell": "C_suppress", "baseline": "threat", "config_overrides": {"THREAT_MEMORY": true, "ROUTE_EXPOSURE": true, "SUPPRESSION_HOLD": true}},
+    {"cell": "all", "baseline": "threat", "config_overrides": {"THREAT_MEMORY": true, "ROUTE_EXPOSURE": true, "ROUTE_PLANNING": true, "RADIO_CONTRACT_LIFECYCLE": true, "RELEASE_DECONFLICT": true, "SUPPRESSION_HOLD": true}}
+  ]
+}

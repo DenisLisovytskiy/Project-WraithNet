@@ -26,6 +26,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import product
+from typing import TYPE_CHECKING
 
 from wraithnet import config
 from wraithnet.weapons_release import attack_altitude
@@ -40,6 +41,9 @@ from wraithnet.bid_schemas import (
     BidderStateSnapshot,
     ThreatContact,
 )
+
+if TYPE_CHECKING:
+    from wraithnet.routing import RoutePlanner
 
 # Bounded enumeration limits (Part G): keep award selection deterministic and finite.
 MAX_AWARD_BIDDERS = 12
@@ -377,10 +381,12 @@ def build_bid_proposals(
     planned_altitude: float | None = None,
     home_position: tuple[float, float] | None = None,
     tour: Sequence[tuple[float, float]] = (),
+    planner: RoutePlanner | None = None,
 ) -> list[BidProposal]:
     """``tour`` is the bidder's queued targets in flying order (Phase 64): the
     bid is then priced by the cheapest insertion after the first, not from
-    ``position``."""
+    ``position``. With a ``planner`` (Phase 65) the priced route is the one the
+    jet will fly around known threats, not the straight line."""
     _ = target_id
     _ = committed_payload
     slot, extra = (
@@ -475,9 +481,13 @@ def build_bid_proposals(
                     target_position[1] + (origin[1] - target_position[1]) * standoff / gap,
                 )
             )
-            route = [(origin, gate, None if planned_altitude is None else flight_altitude)]
+            def legs(a, b, altitude):
+                points = [a, *planner.waypoints(a, b)] if planner else [a, b]
+                return [(p, q, altitude) for p, q in zip(points, points[1:])]
+
+            route = legs(origin, gate, None if planned_altitude is None else flight_altitude)
             if onward is not None:
-                route.append((gate, onward, planned_altitude))
+                route += legs(gate, onward, planned_altitude)
         risk, zero_threat, flare_ready = _risk_at(
             None if planned_altitude is None else flight_altitude, route
         )
