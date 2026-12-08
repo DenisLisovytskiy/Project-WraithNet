@@ -1,5 +1,7 @@
 # Phase 63 — Shared Threat Picture & Phase 45 Completion
 
+> **Status: DONE (2026-12-08).** Built behind switches that default off, so existing runs and the golden summaries are unchanged: `THREAT_MEMORY` (threat view, `DATALINK_THREAT`, remembered guns in `transit_altitude`), `ROUTE_EXPOSURE` (exposure sampled along position → release gate → home), `AUCTION_RESERVATIONS` (CFP and award carry `unreserved_hp` from the observation), `RISK_NORMALISATION_ROUND`, `TARGET_ORDERING`. The legacy scalar-bid branch and fabricated snapshot are gone, `BID` requires `proposals`, and the award audit logs the proposal's own flare readiness. Sweep `experiments/threat_v1.json`, 100 seeds × 4 presets × 7 cells, in `docs/28_Threat_Picture_Report.md`: no cell is a clear win (the one interval excluding zero is `all` on NIGHTMARE, +3 points HP destroyed); rounds per HP is already 1.00 at baseline, so reservations and overkill barely move. `MissileTrackEvent` stays unbuilt (struck in doc 24).
+
 > **LLM implementation prompt:** Assume Phases 0–62 are complete. Read `docs/20_Risk_Aware_CNP_Negotiation_Design_Document.md` completely, then `docs/23_Project_State_Audit_and_Next_Phases_Roadmap.md` §1.3, which lists what Phase 45 specified and the code does not do. This phase finishes that list. Nothing here is a new idea; it is the unbuilt remainder of an accepted design. Where the design document and this file disagree, the design document wins. Run the Phase 57 sweep before and after and attach both tables.
 
 ## Goal
