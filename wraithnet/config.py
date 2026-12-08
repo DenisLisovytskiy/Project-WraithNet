@@ -1022,6 +1022,31 @@ RISK_NORMALISATION_ROUND: bool = False
 # Part D: open CFPs required-first, by objective priority, oldest unserviced, id.
 TARGET_ORDERING: bool = False
 
+# --- Multi-task commitment (Phase 64) ---
+# Each switch changes one part of how a jet holds work; all off is Phase 63.
+
+# Parts A and B: a jet holds an ordered queue of commitments and bids on more
+# while it has uncommitted rounds and fuel, priced by cheapest insertion.
+MULTI_TASK_COMMITMENT: bool = False
+MAX_COMMITMENTS_PER_JET: int = 3
+# Part C: a contractor may hand a task back for a clearly better one. Needs
+# RADIO_CONTRACT_LIFECYCLE, because the manager learns of it by REPORT ABORTED.
+DECOMMITMENT: bool = False
+DECOMMIT_MARGIN: float = 0.15
+# Subtracted from the jet's bid utility for DECOMMIT_PENALTY_TICKS afterwards.
+DECOMMIT_PENALTY: float = 0.1
+DECOMMIT_PENALTY_TICKS: int = 30
+DECOMMIT_COOLDOWN_TICKS: int = 20
+# A task handed back this many times is never handed back again.
+DECOMMIT_MAX_HANDOVERS: int = 2
+# No decommit within this many ticks of flight of the weapon's release range.
+DECOMMIT_RUN_IN_TICKS: int = 3
+# Part D: targets inside a known threat's envelope wait for that threat.
+TASK_PRECEDENCE: bool = False
+PRECEDENCE_DEFER_TICKS: int = 20
+# Part E: managing an auction no longer sets the flying role to MANAGER.
+MANAGER_NOT_A_ROLE: bool = False
+
 
 
 # --- Jet health / SAM (Phase 8) ---

@@ -400,6 +400,10 @@ class Message(BaseModel):
     position: Optional[tuple[float, float]] = None
     # CLAIM: the tick the claim was first made; ranks rival claims (earliest wins).
     claim_tick: Optional[int] = None
+    # ACCEPT: how often this task was handed back so far (Phase 64 Part C).
+    handovers: int = 0
+    # BID: live threats whose envelope covers the target (Phase 64 Part D).
+    covered_by: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _check_required_fields_for_message_type(self) -> "Message":

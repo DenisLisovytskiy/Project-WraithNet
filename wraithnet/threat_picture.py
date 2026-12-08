@@ -12,7 +12,7 @@ from collections.abc import Iterable, Sequence
 from wraithnet import config
 from wraithnet.bid_schemas import ThreatContact
 from wraithnet.naval import NAVAL_FRAME_CATALOG
-from wraithnet.schemas import Observation
+from wraithnet.schemas import Observation, TargetInfo
 
 GUN_KINDS = ("GUN_AAA", "GUN_CIWS")
 # A static site is re-sent only when it moves this far (corvettes do).
@@ -69,10 +69,15 @@ def gun_contacts(obs: Observation) -> list[ThreatContact]:
     ]
 
 
-def site_contacts(obs: Observation) -> list[ThreatContact]:
-    """Standing threats this jet senses now: AAA, live SAM sites and corvettes."""
+def site_contacts(
+    obs: Observation, targets: Sequence[TargetInfo] | None = None
+) -> list[ThreatContact]:
+    """Standing threats this jet senses now: AAA, live SAM sites and corvettes.
+
+    ``targets`` replaces the direct readings, to include remembered ones.
+    """
     contacts = gun_contacts(obs)
-    for t in obs.known_targets:
+    for t in obs.known_targets if targets is None else targets:
         if t.hp_remaining <= 0:
             continue
         if t.target_type == "SAM_SITE":
