@@ -1,5 +1,7 @@
 # Phase 64 — Multi-Task Commitment, Decommitment & Task Precedence
 
+> **Status: DONE (2026-12-08).** Built behind switches that default off, so existing runs and the golden summaries are unchanged: `MULTI_TASK_COMMITMENT`, `DECOMMITMENT`, `TASK_PRECEDENCE`, `MANAGER_NOT_A_ROLE`. Design in `docs/29_Task_Allocation_Beyond_Single_Contract_Design_Document.md`. Sweep `experiments/multitask_v1.json`, 100 seeds × 4 presets × 8 cells, in `docs/30_Multi_Task_Commitment_Report.md`: the swarm solves more where the baseline almost never solves (CONTESTED, NIGHTMARE), but median ticks and distance do not fall, so acceptance criterion 2 is not met. Hand-overs are capped at 2 per target and the scheduling-order test passes.
+
 > **LLM implementation prompt:** Assume Phases 0–63 are complete. Read `docs/23_Project_State_Audit_and_Next_Phases_Roadmap.md` §5 and write `docs/27_Task_Allocation_Beyond_Single_Contract_Design_Document.md` first, following the format of doc 20, and have it reviewed before coding. This phase changes the shape of an agent's commitment state, which most of `agents.py` and many tests depend on. Keep the single-contract behaviour available behind a switch so Phase 61 can compare the two on the same seeds. Use the Phase 57 runner as the judge.
 
 ## Goal
