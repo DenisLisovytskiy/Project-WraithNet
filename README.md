@@ -321,6 +321,7 @@ packaging/          PyInstaller build recipe
 - **Smooth live motion (dual-clock interpolation):** [doc 21](docs/21_Smooth_Live_Motion_Design_Document.md)
 - **Authoritative 3D flight attitude, altitude tactics and weapon-release limits:** [doc 22](docs/22_Authoritative_3D_Flight_Attitude_Design_Document.md)
 - **Project state audit and roadmap for Phases 56–65:** [doc 23](docs/23_Project_State_Audit_and_Next_Phases_Roadmap.md)
+- **Task allocation beyond the single contract (Phase 64):** [doc 29](docs/29_Task_Allocation_Beyond_Single_Contract_Design_Document.md), results in [report 30](docs/30_Multi_Task_Commitment_Report.md)
 - **Changes made outside the phase plan:** [doc 24](docs/24_Post_Phase_Changes_Record.md)
 - **Phase-by-phase build plan:** [`docs/phases/`](docs/phases/)
 

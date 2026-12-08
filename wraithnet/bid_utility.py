@@ -29,6 +29,7 @@ from itertools import product
 
 from wraithnet import config
 from wraithnet.weapons_release import attack_altitude
+from wraithnet.tour import best_insertion
 from wraithnet.bid_schemas import (
     AttackPlanSummary,
     AwardContext,
@@ -375,9 +376,23 @@ def build_bid_proposals(
     map_diagonal: float | None = None,
     planned_altitude: float | None = None,
     home_position: tuple[float, float] | None = None,
+    tour: Sequence[tuple[float, float]] = (),
 ) -> list[BidProposal]:
+    """``tour`` is the bidder's queued targets in flying order (Phase 64): the
+    bid is then priced by the cheapest insertion after the first, not from
+    ``position``."""
     _ = target_id
     _ = committed_payload
+    slot, extra = (
+        best_insertion(position, tour, target_position, home_position, first=1)
+        if tour
+        else (0, 0.0)
+    )
+    # Where the leg to the new target starts, and where the jet goes next.
+    origin = tour[slot - 1] if tour else position
+    onward = (
+        (tour[slot] if slot < len(tour) else home_position) if tour else home_position
+    )
     diagonal = (
         float(map_diagonal)
         if map_diagonal is not None and float(map_diagonal) > 0.0
@@ -451,24 +466,24 @@ def build_bid_proposals(
         if config.ROUTE_EXPOSURE:
             # The straight line the jet flies: to its release gate, then home.
             standoff = float(catalog.range) * 0.5
-            gap = math.dist(position, target_position)
+            gap = math.dist(origin, target_position)
             gate = (
-                position
+                origin
                 if gap <= standoff
                 else (
-                    target_position[0] + (position[0] - target_position[0]) * standoff / gap,
-                    target_position[1] + (position[1] - target_position[1]) * standoff / gap,
+                    target_position[0] + (origin[0] - target_position[0]) * standoff / gap,
+                    target_position[1] + (origin[1] - target_position[1]) * standoff / gap,
                 )
             )
-            route = [(position, gate, None if planned_altitude is None else flight_altitude)]
-            if home_position is not None:
-                route.append((gate, home_position, planned_altitude))
+            route = [(origin, gate, None if planned_altitude is None else flight_altitude)]
+            if onward is not None:
+                route.append((gate, onward, planned_altitude))
         risk, zero_threat, flare_ready = _risk_at(
             None if planned_altitude is None else flight_altitude, route
         )
         payload_offered = min(int(count), ask)
         payload_score = min(1.0, int(count) / ask)
-        distance = math.dist(position, target_position)
+        distance = extra if tour else math.dist(position, target_position)
         distance_score = distance / diagonal
         if zero_threat or config.BID_UTILITY_LEGACY:
             total = legacy_compatible_utility(
