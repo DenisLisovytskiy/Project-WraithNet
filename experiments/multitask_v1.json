@@ -1,0 +1,18 @@
+{
+  "name": "multitask_v1",
+  "description": "Phase 64: multi-task commitment. A = commitment queue with insertion bids, E = manager is not a flying role, D = target precedence, C = decommitment (needs the radio contract lifecycle, so it is judged against the queue with the lifecycle on). Baseline is the Phase 63 swarm with every Phase 64 switch off.",
+  "max_ticks": 1000,
+  "presets": ["TRAINING", "STANDARD", "CONTESTED", "NIGHTMARE"],
+  "seeds": "0-99",
+  "baseline_cell": "baseline",
+  "cells": [
+    {"cell": "baseline"},
+    {"cell": "life", "config_overrides": {"RADIO_CONTRACT_LIFECYCLE": true}},
+    {"cell": "A_queue", "config_overrides": {"MULTI_TASK_COMMITMENT": true}},
+    {"cell": "E_manager", "config_overrides": {"MULTI_TASK_COMMITMENT": true, "MANAGER_NOT_A_ROLE": true}},
+    {"cell": "D_precedence", "config_overrides": {"TASK_PRECEDENCE": true}},
+    {"cell": "A_life", "baseline": "life", "config_overrides": {"MULTI_TASK_COMMITMENT": true, "RADIO_CONTRACT_LIFECYCLE": true}},
+    {"cell": "C_decommit", "baseline": "A_life", "config_overrides": {"MULTI_TASK_COMMITMENT": true, "RADIO_CONTRACT_LIFECYCLE": true, "DECOMMITMENT": true}},
+    {"cell": "all", "config_overrides": {"MULTI_TASK_COMMITMENT": true, "RADIO_CONTRACT_LIFECYCLE": true, "DECOMMITMENT": true, "TASK_PRECEDENCE": true, "MANAGER_NOT_A_ROLE": true}}
+  ]
+}
