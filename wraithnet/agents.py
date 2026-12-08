@@ -42,6 +42,7 @@ from wraithnet.altitude_tactics import climb_rate, pitch_lag_ticks, transit_alti
 from wraithnet.behaviours import BEHAVIOURS, Situation
 from wraithnet.broker import MessageBroker
 from wraithnet.config import BROADCAST_ID
+from wraithnet.geometry import angular_distance, bearing_to
 from wraithnet.routing import RoutePlanner, planner_for
 from wraithnet.tour import best_insertion
 from wraithnet.weapons_release import attack_altitude, release_reachable
@@ -2113,7 +2114,15 @@ class JetAgentRuntime:
         frame = config.JET_FRAME_CATALOG[obs.frame_type]
         turn_radius = frame.max_speed / math.radians(frame.turn_rate_deg_per_tick)
         reach = max(frame.max_speed, 0.5 * turn_radius)
-        while len(points) > 1 and math.dist(obs.current_position, points[0]) <= reach:
+        # A waypoint inside the turning circle and off the nose cannot be reached by
+        # turning (the jet would orbit it): count it as passed.
+        while len(points) > 1:
+            distance = math.dist(obs.current_position, points[0])
+            behind = distance <= 2.0 * turn_radius and angular_distance(
+                obs.current_heading, bearing_to(obs.current_position, points[0])
+            ) > 90.0
+            if distance > reach and not behind:
+                break
             points.pop(0)
         return points[0], len(points) == 1
 

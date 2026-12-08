@@ -121,6 +121,16 @@ def test_steer_flies_a_waypoint_round_the_envelope_then_the_goal(routing):
     assert is_goal and point == GOAL
 
 
+def test_a_waypoint_inside_the_turning_circle_and_behind_counts_as_passed(routing):
+    jet = _jet_with_sam()
+    point, _ = jet.steer(jet.latest_observation, GOAL)
+    # Close to the waypoint but heading away from it: it cannot be turned onto.
+    away = (point[0] - 10.0, point[1])
+    obs = _obs("Jet_A", away, {"JDAM": 2}, []).model_copy(update={"current_heading": 270.0})
+    jet.set_observation(obs)
+    assert jet.steer(obs, GOAL)[0] != point
+
+
 def test_an_unchanged_picture_does_not_replan_and_a_new_threat_does(routing):
     jet = _jet_with_sam()
     jet.steer(jet.latest_observation, GOAL)
