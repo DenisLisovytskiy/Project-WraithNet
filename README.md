@@ -201,7 +201,7 @@ Each **difficulty preset** (Training → Standard → Contested → Nightmare) s
 | **~24k lines** of tests | unit, property-style seed matrices, end-to-end scenario runs and GUI smoke tests |
 | **100-seed regression matrix** | every generated STANDARD mission must pass the feasibility check. Feasibility is a static check; how often the simulated swarm actually solves a mission is measured separately ([doc 23 §3](docs/23_Project_State_Audit_and_Next_Phases_Roadmap.md)) |
 | **Deterministic** | seeded RNG streams per subsystem (terrain, enemies, friendlies, combat) and no wall-clock time in the simulation tick, so a seed reproduces its mission exactly in any process, on any machine |
-| **Design-first workflow** | 25+ design documents and code reviews, and 66 phase plans in [`docs/`](docs/) |
+| **Design-first workflow** | 25+ design documents and code reviews, and 94 phase plans (0–65 built, 66–93 planned) in [`docs/`](docs/) |
 | **Packaged** | PyInstaller build to a one-click Windows executable ([`packaging/BUILDING.md`](packaging/BUILDING.md)) |
 
 The numbers in this table come from these commands (run from the repository root, in a POSIX shell):
@@ -321,6 +321,9 @@ packaging/          PyInstaller build recipe
 - **Smooth live motion (dual-clock interpolation):** [doc 21](docs/21_Smooth_Live_Motion_Design_Document.md)
 - **Authoritative 3D flight attitude, altitude tactics and weapon-release limits:** [doc 22](docs/22_Authoritative_3D_Flight_Attitude_Design_Document.md)
 - **Project state audit and roadmap for Phases 56–65:** [doc 23](docs/23_Project_State_Audit_and_Next_Phases_Roadmap.md)
+- **Why missions fail, and the roadmap for Phases 66–75 (planned):** [doc 33](docs/33_Failure_Analysis_and_Phases_66_75_Roadmap.md)
+- **Uncertainty, trust and opponents, the roadmap for Phases 76–84 (planned):** [doc 34](docs/34_Uncertainty_Trust_and_Opponents_Roadmap_Phases_76_84.md)
+- **Realism, scale and usability, the roadmap for Phases 85–93 (planned):** [doc 35](docs/35_Realism_Scale_and_Usability_Roadmap_Phases_85_93.md)
 - **Task allocation beyond the single contract (Phase 64):** [doc 29](docs/29_Task_Allocation_Beyond_Single_Contract_Design_Document.md), results in [report 30](docs/30_Multi_Task_Commitment_Report.md)
 - **Behaviour layer and threat-aware routing (Phase 65):** [doc 31](docs/31_Behaviour_Layer_and_Threat_Aware_Routing_Design_Document.md), results in [report 32](docs/32_Behaviour_Layer_Report.md)
 - **Changes made outside the phase plan:** [doc 24](docs/24_Post_Phase_Changes_Record.md)
