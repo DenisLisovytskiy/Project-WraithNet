@@ -159,6 +159,9 @@ class GenerationParameters(BaseModel):
     naval_enabled: bool = False
     sam_ir_fraction: float = Field(default=0.0, ge=0.0, le=1.0)
     jet_flare_fraction: float = Field(default=1.0, ge=0.0, le=1.0)
+    reactive_emission: bool = False
+    reactive_move: bool = False
+    reactive_warn: bool = False
 
     @model_validator(mode="after")
     def _validate(self) -> GenerationParameters:

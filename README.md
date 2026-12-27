@@ -329,6 +329,7 @@ packaging/          PyInstaller build recipe
 - **Honest feasibility and the failure ledger (Phase 66):** [report 36](docs/36_Honest_Feasibility_Report.md)
 - **Loadouts and weapon reservation (Phase 67):** [report 37](docs/37_Loadouts_and_Weapon_Reservation_Report.md)
 - **Switch re-judge (Phase 68, partial):** [doc 38](docs/38_Switch_Rejudge_Decision_Rule.md), [report 39](docs/39_Switch_Rejudge_Report.md)
+- **Reactive enemy air defence (Phase 71, partial):** [doc 42](docs/42_Reactive_Enemy_Air_Defence_Design.md), [report 43](docs/43_Reactive_Air_Defence_Report.md)
 - **Changes made outside the phase plan:** [doc 24](docs/24_Post_Phase_Changes_Record.md)
 - **Phase-by-phase build plan:** [`docs/phases/`](docs/phases/)
 

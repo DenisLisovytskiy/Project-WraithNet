@@ -275,6 +275,13 @@ class JetAgentRuntime:
         self._home_distance: tuple[RoutePlanner, tuple[int, int], float] | None = None
         self.rtb_reason: str | None = None
         self.latest_observation: Observation | None = None
+        # Phase 71: set by the bridge from the scenario. Off leaves threat
+        # memory and AGM-88 contracts as they were.
+        self.sam_emission_control: bool = False
+        self._silent_since: int | None = None
+        # Brief waypoint where this target was first identified. A moved SAM
+        # leaves that point empty; the hunt then uses the last known position.
+        self._brief_anchor: dict[str, tuple[float, float]] = {}
         # target_id -> (info, last_updated_tick); Phase 7 fog-of-war memory
         self.world_view: dict[str, tuple[TargetInfo, int]] = {}
         # Last info for every target ever seen; never expires (see _hunt_positions).
@@ -481,8 +488,16 @@ class JetAgentRuntime:
                 )
             ):
                 changed.append(target)
+            previous = self.world_view.get(target.target_id)
             self.world_view[target.target_id] = (target, obs.tick)
             self._unserviced_since.setdefault(target.target_id, obs.tick)
+            # A silent SAM that comes back into view is worth another AGM-88.
+            if (
+                self.sam_emission_control
+                and target.target_type == "SAM_SITE"
+                and (previous is None or previous[1] < obs.tick - 1)
+            ):
+                self._undeliverable.discard(target.target_id)
         stale_ids = [
             tid
             for tid, (_info, last_tick) in self.world_view.items()
@@ -535,7 +550,25 @@ class JetAgentRuntime:
             self._store_threat(contact)
             if materially_changed(self._threat_sent.get(contact.threat_id), contact):
                 fresh.append(contact)
+        sensed = {c.threat_id for c in site_contacts(obs)}
         for threat_id, (contact, seen) in list(self.threat_view.items()):
+            silent = (
+                self.sam_emission_control
+                and contact.kind == "SAM_SITE"
+                and threat_id not in sensed
+                and not self._believed_dead(threat_id)
+            )
+            if silent:
+                faded = max(0.0, contact.confidence - 0.05)
+                if faded <= 0.0:
+                    del self.threat_view[threat_id]
+                    self._threat_sent.pop(threat_id, None)
+                else:
+                    self.threat_view[threat_id] = (
+                        contact.model_copy(update={"confidence": faded}),
+                        seen,
+                    )
+                continue
             if obs.tick - seen > config.DATALINK_CONTACT_TTL_TICKS or self._believed_dead(
                 threat_id
             ):
@@ -2046,6 +2079,10 @@ class JetAgentRuntime:
         # Identification outlives world_view's TTL: a target's type does not
         # change, and forgetting it makes the hunt flip between two waypoints.
         for target_id, (info, _tick) in self.world_view.items():
+            previous = self._identified.get(target_id)
+            # A launcher that drove away is a new shot, not a dead contract.
+            if previous is not None and math.dist(previous.position, info.position) >= 1.0:
+                self._undeliverable.discard(target_id)
             self._identified[target_id] = info
 
     def _hunt(self, obs: Observation) -> tuple[list[tuple[float, float]], bool]:
@@ -2053,9 +2090,29 @@ class JetAgentRuntime:
         self._remember_identified()
         live = [t for t in self._identified.values() if t.hp_remaining > 0]
         unidentified, reachable = [], []
+        for target_id, info in self._identified.items():
+            if target_id in self._brief_anchor or info.hp_remaining <= 0:
+                continue
+            for xy in self._briefed_seek(obs):
+                if math.dist(xy, info.position) <= 1.0:
+                    self._brief_anchor[target_id] = xy
+                    break
         for xy in self._briefed_seek(obs):
             known = [t for t in live if math.dist(xy, t.position) <= 1.0]
             if not known:
+                # The briefed site moved; search its last known position instead.
+                moved = next(
+                    (
+                        t
+                        for t in live
+                        if self._brief_anchor.get(t.target_id) == xy
+                        and math.dist(xy, t.position) > 1.0
+                    ),
+                    None,
+                )
+                if moved is not None:
+                    unidentified.append(moved.position)
+                    continue
                 unidentified.append(xy)
             elif any(self._can_deliver(obs, t) for t in known):
                 reachable.append(xy)
@@ -2269,6 +2326,21 @@ class JetAgentRuntime:
                 data["desired_roll_deg"] = None
         return ActionIntent(**data)
 
+    def _hold_silent_agm88(self, obs: Observation, target: TargetInfo) -> bool:
+        """True while an AGM-88 contractor should keep waiting for a silent SAM."""
+        sensed = any(t.target_id == target.target_id for t in obs.known_targets)
+        if (
+            not self.sam_emission_control
+            or self.committed_weapon_type != "AGM88"
+            or target.target_type != "SAM_SITE"
+            or sensed
+        ):
+            self._silent_since = None
+            return True
+        if self._silent_since is None:
+            self._silent_since = obs.tick
+        return obs.tick - self._silent_since < 12
+
     def _live_commitment(self, obs: Observation) -> TargetInfo | None:
         """The target of the head commitment, ending those that cannot go on
         (and moving to the next) until one can or none is left."""
@@ -2294,7 +2366,16 @@ class JetAgentRuntime:
                     target.min_overflight_altitude,
                 )
             ):
-                return target
+                if self._hold_silent_agm88(obs, target):
+                    return target
+                self._release_claim(target.target_id)
+                self._end_commitment("ABORTED", "SILENT_RADAR")
+                self.committed_target_id = None
+                self.committed_weapon_type = None
+                self.committed_payload = 0
+                self._advance()
+                continue
+            self._silent_since = None
             if (
                 target is not None
                 and target.hp_remaining > 0

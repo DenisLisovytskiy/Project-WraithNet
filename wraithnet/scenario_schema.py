@@ -149,6 +149,22 @@ class TargetSpec(BaseModel):
     target_type: TargetType
 
 
+class ReactiveSam(BaseModel):
+    """Phase 71 enemy SAM behaviour. All off: today's always-on sites."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    emission_control: bool = False
+    shoot_and_move: bool = False
+    warning_network: bool = False
+    launches_before_move: int = Field(default=2, ge=1)
+    move_distance: float = Field(default=12.0, gt=0.0)
+    warning_range: float = Field(default=40.0, gt=0.0)
+    silent_hit_factor: float = Field(default=0.4, ge=0.0, le=1.0)
+    ambush_chance: float = Field(default=0.15, ge=0.0, le=1.0)
+    silent_hold_ticks: int = Field(default=8, ge=1)
+
+
 class SamSiteSpec(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -195,6 +211,7 @@ class ScenarioConfig(BaseModel):
     generation: GenerationMetadata | None = None
     # Clearance, radar clutter floor and gun-ceiling margin for this mission.
     altitude_rules: AltitudeRules = Field(default_factory=AltitudeRules)
+    reactive_sam: ReactiveSam = Field(default_factory=ReactiveSam)
 
     @model_validator(mode="after")
     def _validate(self) -> ScenarioConfig:
