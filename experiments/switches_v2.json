@@ -1,0 +1,16 @@
+{
+  "name": "switches_v2",
+  "description": "Phase 68: each Phase 62-65 switch family on the Phase 67 rosters, plus all winners together. Decision rule is docs/38_Switch_Rejudge_Decision_Rule.md.",
+  "max_ticks": 1000,
+  "presets": ["TRAINING", "STANDARD", "CONTESTED", "NIGHTMARE"],
+  "seeds": "0-99",
+  "baseline_cell": "baseline",
+  "cells": [
+    {"cell": "baseline"},
+    {"cell": "radio", "config_overrides": {"RADIO_CONTRACT_LIFECYCLE": true, "RADIO_CLAIMS": true, "RADIO_MISSION_BY_KNOWLEDGE": true}},
+    {"cell": "threat", "config_overrides": {"THREAT_MEMORY": true, "ROUTE_EXPOSURE": true, "AUCTION_RESERVATIONS": true, "RISK_NORMALISATION_ROUND": true, "TARGET_ORDERING": true}},
+    {"cell": "multitask", "config_overrides": {"MULTI_TASK_COMMITMENT": true, "RADIO_CONTRACT_LIFECYCLE": true, "DECOMMITMENT": true, "TASK_PRECEDENCE": true, "MANAGER_NOT_A_ROLE": true}},
+    {"cell": "behaviour", "config_overrides": {"THREAT_MEMORY": true, "ROUTE_EXPOSURE": true, "ROUTE_PLANNING": true, "RADIO_CONTRACT_LIFECYCLE": true, "RELEASE_DECONFLICT": true, "SUPPRESSION_HOLD": true}},
+    {"cell": "reservation", "config_overrides": {"WEAPON_RESERVATION": true}}
+  ]
+}

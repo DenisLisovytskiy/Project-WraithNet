@@ -1,5 +1,7 @@
 # Phase 68 — Re-Judge & Consolidate the Switches
 
+> **Status: PARTIAL (2026-12-27).** Decision rule in [doc 38](../38_Switch_Rejudge_Decision_Rule.md). Family sweep and allocator comparison in [report 39](../39_Switch_Rejudge_Report.md). Radio-true coordination wins on NIGHTMARE and is the one family the rule turns on; the default was not flipped because existing tests still assume the shared claim registry. CNP does not beat `greedy_nearest`. Dead switches were not deleted.
+
 > **LLM implementation prompt:** Assume Phases 0–67 are complete. Read reports 26, 27, 28, 30 and 32 before starting. This phase is mostly measurement and deletion. Write the decision rule down before running the sweeps, and do not change it after seeing the results.
 
 ## Goal
