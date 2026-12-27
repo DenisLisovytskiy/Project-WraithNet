@@ -1,5 +1,7 @@
 # Phase 66 — Honest Feasibility & Failure Ledger
 
+> **Status: DONE (2026-12-27).** Shared overflight floor, `RELEASE_CEILING`, enemy-tank air budget, real weapon damage in the flow, generator v5 roster repair, and `failure_cause` on the run record. Seeds 0–99 on four presets all generated and passed the ceiling-aware check. Sweep in [report 36](../36_Honest_Feasibility_Report.md): STANDARD 81, CONTESTED 8, NIGHTMARE 5 solved of 100; every unsolved run has a cause; `TICK_CAP` is 0. The default golden summary is unchanged.
+
 > **LLM implementation prompt:** Assume Phases 0–65 are complete. Read `docs/33_Failure_Analysis_and_Phases_66_75_Roadmap.md` §1 and `analyze_feasibility` in `wraithnet/scenario_feasibility.py` before coding. Part A changes which scenarios the generator accepts, so it needs a `GENERATOR_VERSION` bump. Part B only adds fields to the run record and must not change any mission result.
 
 ## Goal

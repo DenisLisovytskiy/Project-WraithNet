@@ -18,7 +18,8 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from wraithnet import config
-from wraithnet.altitude_tactics import sam_low_level_radius
+from wraithnet.altitude_tactics import min_overflight_altitude, sam_low_level_radius
+from wraithnet.weapons_release import release_reachable
 from wraithnet.config import JetFrameType, TargetType, WeaponType
 from wraithnet.generation_schemas import (
     FeasibilityIssue,
@@ -32,6 +33,7 @@ from wraithnet.terrain import (
     has_line_of_sight,
     is_passable,
     obstacle_height_at,
+    obstacle_rows,
     segment_supercover_cells,
 )
 
@@ -57,6 +59,7 @@ NO_RECOVERY_BASE = "NO_RECOVERY_BASE"
 UNREACHABLE_CARRIER_ROUTE = "UNREACHABLE_CARRIER_ROUTE"
 NO_ANTI_SHIP_CAPABILITY = "NO_ANTI_SHIP_CAPABILITY"
 MISSILE_DEFENSE_OVERMATCH = "MISSILE_DEFENSE_OVERMATCH"
+RELEASE_CEILING = "RELEASE_CEILING"
 # Phase 44 alias used in docs; emitted alongside LOS_DISCOVERY_CHAIN_GAP.
 LOS_DISCOVERY_GAP = "LOS_DISCOVERY_GAP"
 
@@ -469,13 +472,21 @@ class _WeaponUnit:
 def _build_weapon_units(
     scenario: ScenarioConfig,
     destroyables: Sequence[_Destroyable],
+    *,
+    count_release_ceiling: bool = True,
+    obstacles=None,
 ) -> list[_WeaponUnit]:
     units: list[_WeaponUnit] = []
     next_id = 0
+    if obstacles is None:
+        obstacles = obstacle_rows(scenario.terrain)
+    floors: dict[tuple[str, float, float], float] = {}
     for jet in scenario.jets:
+        frame = config.JET_FRAME_CATALOG[jet.frame_type]
         for weapon, count in sorted(jet.payload.items()):
             if count <= 0:
                 continue
+            spec = config.WEAPON_CATALOG[weapon]
             for _ in range(count):
                 eligible: list[str] = []
                 for item in destroyables:
@@ -485,6 +496,20 @@ def _build_weapon_units(
                         jet, scenario.home_base, item.position
                     ):
                         continue
+                    if count_release_ceiling and spec.max_release_altitude is not None:
+                        key = (jet.frame_type, float(item.position[0]), float(item.position[1]))
+                        floor = floors.get(key)
+                        if floor is None:
+                            floor = min_overflight_altitude(
+                                scenario.terrain,
+                                item.position,
+                                frame,
+                                scenario.altitude_rules,
+                                obstacles=obstacles,
+                            )
+                            floors[key] = floor
+                        if not release_reachable(spec, floor):
+                            continue
                     eligible.append(item.entity_id)
                 units.append(
                     _WeaponUnit(
@@ -505,8 +530,12 @@ def _max_flow_covers_hp(
 ) -> bool:
     """Exact joint allocation via Edmonds–Karp on a unit/target flow network.
 
-    Graph: source → each unit (cap 1) → eligible targets (cap damage) →
+    Graph: source → each unit (cap damage) → eligible targets (cap damage) →
     sink (cap hp_required). Feasible iff max flow equals total HP.
+
+    ponytail: a damage-2/3 round can split across targets in this flow.
+    Upgrade: assign each unit to at most one target if that approximation
+    starts accepting scenarios the swarm cannot finish.
     """
     if not destroyables:
         return True
@@ -528,7 +557,7 @@ def _max_flow_covers_hp(
 
     for unit in units:
         u = unit_offset + unit.unit_id
-        capacity[source][u] = 1
+        capacity[source][u] = unit.damage
         for tid in unit.eligible_target_ids:
             if tid not in target_index:
                 continue
@@ -1056,24 +1085,42 @@ def analyze_feasibility(
                 )
 
     # Joint integer allocation across jet-prosecutable destroyables (reach-gated).
-    # GROUND_VEHICLE subjects covered by friendly tanks are excluded — Phase 44
-    # jetless tank-only scenarios are statically feasible without air ammo.
+    # Jetless tank-only scenarios stay feasible without air ammo. When jets
+    # exist, enemy tanks are budgeted even if friendly tanks are present:
+    # jets still attack them.
     jet_destroyables = [
         d
         for d in destroyables
-        if not (d.target_type == "GROUND_VEHICLE" and friendly_tanks)
+        if not (
+            d.target_type == "GROUND_VEHICLE"
+            and friendly_tanks
+            and not scenario.jets
+        )
     ]
-    units = _build_weapon_units(scenario, jet_destroyables)
+    obstacles = obstacle_rows(scenario.terrain)
+    units = _build_weapon_units(scenario, jet_destroyables, obstacles=obstacles)
     if jet_destroyables and not _max_flow_covers_hp(units, jet_destroyables):
         related = [item.entity_id for item in jet_destroyables]
+        units_open = _build_weapon_units(
+            scenario,
+            jet_destroyables,
+            count_release_ceiling=False,
+            obstacles=obstacles,
+        )
+        ceiling_only = _max_flow_covers_hp(units_open, jet_destroyables)
         issues.append(
             FeasibilityIssue(
                 severity="ERROR",
-                code=INSUFFICIENT_DAMAGE,
+                code=RELEASE_CEILING if ceiling_only else INSUFFICIENT_DAMAGE,
                 message=(
-                    "Friendly ammunition cannot jointly cover all destroyable "
-                    "HP under positive suitability and approximate round-trip "
-                    "fuel reach (each weapon unit counts toward at most one target)."
+                    "Targets sit above the release ceiling of the weapons "
+                    "meant for them."
+                    if ceiling_only
+                    else (
+                        "Friendly ammunition cannot jointly cover all destroyable "
+                        "HP under positive suitability and approximate round-trip "
+                        "fuel reach (each weapon unit counts toward at most one target)."
+                    )
                 ),
                 related_ids=related,
             )
@@ -1083,7 +1130,11 @@ def analyze_feasibility(
     # even when allocation succeeds but theoretical single-type pools look thin.
     for target_type, hp in required.items():
         if hp > 0 and capacity.get(target_type, 0) < hp:
-            if target_type == "GROUND_VEHICLE" and friendly_tanks:
+            if (
+                target_type == "GROUND_VEHICLE"
+                and friendly_tanks
+                and not scenario.jets
+            ):
                 continue
             # Avoid duplicate INSUFFICIENT_DAMAGE noise when joint alloc already failed.
             if not any(i.code == INSUFFICIENT_DAMAGE for i in issues):
@@ -1126,7 +1177,12 @@ def analyze_feasibility(
             == gid
         }
         # Jetless ground combat: GROUND_VEHICLE-only groups need no air reach.
-        if member_types and member_types <= {"GROUND_VEHICLE"} and friendly_tanks:
+        if (
+            member_types
+            and member_types <= {"GROUND_VEHICLE"}
+            and friendly_tanks
+            and not scenario.jets
+        ):
             continue
         if not scenario.jets:
             unreachable.append(gid)

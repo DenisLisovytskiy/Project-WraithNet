@@ -144,4 +144,29 @@ def matrix_report(spec: dict, rows: list[dict]) -> str:
                     )
             out.append("| " + " | ".join(line) + " |")
         out.append("")
+        cause_counts: Counter[tuple[str, str]] = Counter()
+        for cell in cells:
+            for r in groups.get((cell, preset), []):
+                cause = r.get("failure_cause")
+                if cause:
+                    cause_counts[(cell, str(cause))] += 1
+        if cause_counts:
+            causes = sorted({c for _cell, c in cause_counts})
+            out += [
+                "Failure causes (unsolved runs):",
+                "",
+                "| cell | " + " | ".join(causes) + " |",
+                "|---|" + "---|" * len(causes),
+            ]
+            for cell in cells:
+                if not groups.get((cell, preset)):
+                    continue
+                out.append(
+                    "| `"
+                    + cell
+                    + "` | "
+                    + " | ".join(str(cause_counts[(cell, c)]) for c in causes)
+                    + " |"
+                )
+            out.append("")
     return "\n".join(out)

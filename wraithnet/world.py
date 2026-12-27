@@ -113,7 +113,7 @@ from wraithnet.schemas import (
     TargetInfo,
 )
 from wraithnet.taxonomy import are_hostile, reject_engagement, target_class_for_target_type
-from wraithnet.altitude_tactics import climb_rate
+from wraithnet.altitude_tactics import climb_rate, min_overflight_altitude
 from wraithnet.terrain import (
     TerrainGrid,
     has_line_of_sight,
@@ -426,6 +426,9 @@ class WraithNetModel(mesa.Model):
         # (frame_type, x, y) -> floor; terrain and altitude rules are fixed per run.
         self._overflight_floors: dict[tuple[str, float, float], float] = {}
         self.jets_returned_to_base: set[str] = set()
+        # Phase 66: targets any jet has sensed. Survives jet removal so the
+        # failure ledger can tell NOT_FOUND from a later cause.
+        self.identified_target_ids: set[str] = set()
         # Phase 37: combat seed + objectives + base registry (v2/v3 safe).
         self.combat_seed: int = int(getattr(self._scenario, "combat_seed", 0) or 0)
         self.mission_objectives: list[MissionObjective] = list(
@@ -2633,19 +2636,12 @@ class WraithNetModel(mesa.Model):
         if len(self._overflight_floors) >= 20_000:
             self._overflight_floors.clear()
         frame = config.JET_FRAME_CATALOG[jet.frame_type]
-        floor = self._overflight_floors[key] = max(
-            frame.min_combat_altitude,
-            lookahead_required_altitude(
-                self.terrain,
-                (key[1], key[2]),
-                reach_per_tick=frame.max_speed,
-                climb_per_tick=climb_rate(frame),
-                clearance=self.altitude_rules.terrain_clearance,
-                lag_ticks=math.ceil(
-                    frame.pitch_limit_deg / frame.pitch_rate_deg_per_tick
-                ),
-                obstacles=self._obstacle_rows,
-            ),
+        floor = self._overflight_floors[key] = min_overflight_altitude(
+            self.terrain,
+            (key[1], key[2]),
+            frame,
+            self.altitude_rules,
+            obstacles=self._obstacle_rows,
         )
         return floor
 
@@ -2990,6 +2986,7 @@ class WraithNetModel(mesa.Model):
         # Direct sensor readings only — remembered/relayed targets live in the
         # agent's world_view (Phase 7), not here.
         known_targets = self.target_infos(jet, broker)
+        self.identified_target_ids.update(t.target_id for t in known_targets)
         observed_gun_threats = self._observed_aaa_threats_for(jet)
         inbound = self._inbound_threats_for(jet)
         base_id = jet.active_base_id

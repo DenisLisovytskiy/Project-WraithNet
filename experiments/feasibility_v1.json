@@ -1,0 +1,10 @@
+{
+  "name": "feasibility_v1",
+  "description": "Phase 66 baseline: default CNP on the ceiling-aware generator, seeds 0-99, four presets.",
+  "max_ticks": 1000,
+  "presets": ["TRAINING", "STANDARD", "CONTESTED", "NIGHTMARE"],
+  "seeds": "0-99",
+  "cells": [
+    {"cell": "baseline", "allocator": "cnp"}
+  ]
+}

@@ -7,7 +7,19 @@ from pathlib import Path
 
 from wraithnet import config
 from wraithnet.generation_rng import GENERATOR_VERSION
-from wraithnet.scenario_feasibility import analyze_feasibility
+from wraithnet.altitude_tactics import min_overflight_altitude
+from wraithnet.scenario_feasibility import analyze_feasibility, weapon_eligible_damage
+from wraithnet.weapons_release import release_reachable
+
+FAILURE_CAUSES = (
+    "NOT_FOUND",
+    "NO_USABLE_WEAPON",
+    "UNREACHABLE_RELEASE",
+    "INTERCEPTED",
+    "JETS_LOST",
+    "LEFT_WITH_WEAPONS",
+    "TICK_CAP",
+)
 
 
 def summarize(model) -> dict:
@@ -218,6 +230,162 @@ def weapons_ledger(model) -> dict:
     }
 
 
+def _required_destroy_ids(model) -> list[str]:
+    ids: list[str] = []
+    for obj in model.mission_objectives:
+        if obj.objective_type != "DESTROY" or not obj.required:
+            continue
+        ids.extend(obj.subject_ids)
+    if ids:
+        return ids
+    return list(model.targets)
+
+
+def _subject_state(model, subject_id: str) -> tuple[str, tuple[float, float], int] | None:
+    if subject_id in model.targets:
+        t = model.targets[subject_id]
+        return t.target_type, t.position, 0 if t.is_destroyed else t.hp_remaining
+    if subject_id in model.tanks:
+        t = model.tanks[subject_id]
+        return "GROUND_VEHICLE", t.position, 0 if t.is_destroyed else t.hp
+    if subject_id in model.corvettes:
+        c = model.corvettes[subject_id]
+        return "SURFACE_VESSEL", c.position, 0 if c.is_destroyed else c.hp
+    return None
+
+
+def surviving_targets_by_type(model) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for sid in _required_destroy_ids(model):
+        state = _subject_state(model, sid)
+        if state is None or state[2] <= 0:
+            continue
+        counts[state[0]] = counts.get(state[0], 0) + 1
+    return counts
+
+
+def _payloads_by_outcome(model) -> tuple[list[dict], list[dict], list[dict]]:
+    live = [dict(jet.payload) for jet in model.jets.values()]
+    returned = [
+        dict(o.final_payload_remaining)
+        for o in model.jet_outcomes.values()
+        if o.outcome == "returned_to_base"
+    ]
+    lost = [
+        dict(o.final_payload_remaining)
+        for o in model.jet_outcomes.values()
+        if o.outcome == "destroyed"
+    ]
+    return live, returned, lost
+
+
+def _payload_can_hurt(payload: dict, target_type: str) -> bool:
+    return any(
+        count > 0 and weapon_eligible_damage(weapon, target_type) > 0
+        for weapon, count in payload.items()
+    )
+
+
+def _payload_can_release(model, payload: dict, target_type: str, position, frame_type: str) -> bool:
+    floor = min_overflight_altitude(
+        model.terrain,
+        position,
+        config.JET_FRAME_CATALOG[frame_type],
+        model.altitude_rules,
+        obstacles=model._obstacle_rows,
+    )
+    for weapon, count in payload.items():
+        if count <= 0 or weapon_eligible_damage(weapon, target_type) <= 0:
+            continue
+        if release_reachable(config.WEAPON_CATALOG[weapon], floor):
+            return True
+    return False
+
+
+def _identified_ids(agents) -> set[str] | None:
+    if agents is None:
+        return None
+    found: set[str] = set()
+    for agent in agents.values() if isinstance(agents, dict) else agents:
+        found.update(getattr(agent, "_identified", {}))
+    return found
+
+
+def failure_cause(model, *, agents=None, identified_ids: set[str] | None = None) -> str | None:
+    """Why an unsolved mission failed. First matching cause wins. None if solved."""
+    if model.mission_solved:
+        return None
+    surviving = []
+    for sid in _required_destroy_ids(model):
+        state = _subject_state(model, sid)
+        if state is not None and state[2] > 0:
+            surviving.append((sid, *state))
+    if identified_ids is not None:
+        identified = set(identified_ids)
+    else:
+        identified = set(getattr(model, "identified_target_ids", ()) or ())
+        from_agents = _identified_ids(agents)
+        if from_agents:
+            identified |= from_agents
+    if any(sid not in identified for sid, *_ in surviving):
+        return "NOT_FOUND"
+    live, returned, lost = _payloads_by_outcome(model)
+    kept = live + returned
+    if surviving and all(
+        not any(_payload_can_hurt(p, target_type) for p in kept)
+        for _sid, target_type, _pos, _hp in surviving
+    ):
+        if any(
+            any(_payload_can_hurt(p, target_type) for p in lost)
+            for _sid, target_type, _pos, _hp in surviving
+        ):
+            return "JETS_LOST"
+        intercepted = any(
+            e.get("event") == "impact" and e.get("outcome") == "INTERCEPTED"
+            for e in model.missile_events
+        )
+        if intercepted:
+            return "INTERCEPTED"
+        return "NO_USABLE_WEAPON"
+    frames = {
+        **{aid: jet.frame_type for aid, jet in model.jets.items()},
+        **{aid: o.frame_type for aid, o in model.jet_outcomes.items()},
+    }
+    default_frame = next(iter(frames.values()), "STRIKE_FIGHTER")
+    unreachable = False
+    left_with = False
+    for _sid, target_type, position, _hp in surviving:
+        hurt_kept = [p for p in kept if _payload_can_hurt(p, target_type)]
+        if not hurt_kept:
+            continue
+        can_release = False
+        for payload in hurt_kept:
+            if _payload_can_release(model, payload, target_type, position, default_frame):
+                can_release = True
+                break
+        if not can_release:
+            unreachable = True
+        else:
+            left_with = True
+    if unreachable and not left_with:
+        return "UNREACHABLE_RELEASE"
+    if any(
+        e.get("event") == "impact" and e.get("outcome") == "INTERCEPTED"
+        for e in model.missile_events
+    ) and surviving and not left_with:
+        return "INTERCEPTED"
+    if surviving and any(
+        any(_payload_can_hurt(p, target_type) for p in lost)
+        for _sid, target_type, _pos, _hp in surviving
+    ) and not any(any(_payload_can_hurt(p, t) for p in kept) for _s, t, _p, _h in surviving):
+        return "JETS_LOST"
+    if left_with:
+        return "LEFT_WITH_WEAPONS"
+    if model.running:
+        return "TICK_CAP"
+    return "LEFT_WITH_WEAPONS" if surviving else "TICK_CAP"
+
+
 def classify_outcome(model) -> str:
     """Exactly one of SOLVED, ABORTED, WIPED, TICK_CAP.
 
@@ -263,6 +431,8 @@ def build_run_record(
     generation_seed: int | None = None,
     feasible: bool | None = None,
     commit: str | None = None,
+    agents=None,
+    identified_ids: set[str] | None = None,
 ) -> dict:
     """``summarize(model)`` plus run metadata, flat and JSON-serialisable.
 
@@ -286,6 +456,10 @@ def build_run_record(
         "feasible": bool(feasible),
         "git_commit": commit if commit is not None else git_commit(),
         "wall_time_s": round(float(wall_time_s), 3),
+        "failure_cause": failure_cause(
+            model, agents=agents, identified_ids=identified_ids
+        ),
+        "surviving_targets_by_type": surviving_targets_by_type(model),
         **summarize(model),
     }
 
