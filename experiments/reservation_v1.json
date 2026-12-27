@@ -1,0 +1,12 @@
+{
+  "name": "reservation_v1",
+  "description": "Phase 67 Part B: WEAPON_RESERVATION on vs off, seeds 0-99, four presets.",
+  "max_ticks": 1000,
+  "presets": ["TRAINING", "STANDARD", "CONTESTED", "NIGHTMARE"],
+  "seeds": "0-99",
+  "baseline_cell": "off",
+  "cells": [
+    {"cell": "off"},
+    {"cell": "on", "config_overrides": {"WEAPON_RESERVATION": true}}
+  ]
+}

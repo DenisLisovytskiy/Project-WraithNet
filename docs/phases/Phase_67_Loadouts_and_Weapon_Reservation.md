@@ -1,5 +1,7 @@
 # Phase 67 — Loadouts & Weapon Reservation
 
+> **Status: DONE (2026-12-27).** AGM-88 preference, leftover-slot fill from unmet demand, CONTESTED/NIGHTMARE reserve 2.0. Sweep in [report 37](../37_Loadouts_and_Weapon_Reservation_Report.md): CONTESTED 8 → 41, NIGHTMARE 5 → 21. `WEAPON_RESERVATION` is built and defaults off: it did not halve off-role AGM-65 shots, and STANDARD solved 93 → 92.
+
 > **LLM implementation prompt:** Assume Phases 0–66 are complete. Read `docs/33_Failure_Analysis_and_Phases_66_75_Roadmap.md` §1.3 and §2, then `_pack_payloads_for_demand` and `_auto_balanced_roster` in `wraithnet/scenario_generator.py`. Part A changes generated scenarios and needs a `GENERATOR_VERSION` bump. Part B changes agent behaviour and goes behind a `config.py` switch. Judge them separately.
 
 ## Goal

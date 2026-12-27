@@ -80,12 +80,11 @@ def test_preset_relative_ordering_threat_and_reserve():
     assert max_count(contested.sam_count) <= max_count(nightmare.sam_count)
     assert max_count(training.objective_count) < max_count(nightmare.objective_count)
 
-    assert (
-        training.friendly_reserve_factor
-        > standard.friendly_reserve_factor
-        > contested.friendly_reserve_factor
-        > nightmare.friendly_reserve_factor
-    )
+    # Phase 67: CONTESTED and NIGHTMARE carry more reserve; they were
+    # ammunition-starved, not over-supplied.
+    assert training.friendly_reserve_factor > standard.friendly_reserve_factor
+    assert contested.friendly_reserve_factor >= 2.0
+    assert nightmare.friendly_reserve_factor >= 2.0
     assert training.objective_hp_max <= standard.objective_hp_max <= contested.objective_hp_max
     assert contested.objective_hp_max <= nightmare.objective_hp_max
     assert (

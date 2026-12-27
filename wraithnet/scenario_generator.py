@@ -95,8 +95,8 @@ LAUNCH_JET_MIN_SEPARATION: float = 1.0
 # Preferred weapons per destroyable type (deterministic order).
 _WEAPON_PREFERENCE: dict[TargetType, tuple[WeaponType, ...]] = {
     "HARDENED_BUNKER": ("JDAM", "GUN_POD", "AGM65"),
-    "MOBILE_RADAR": ("AGM65", "AGM88"),
-    "SAM_SITE": ("JDAM", "AGM88", "AGM65", "GUN_POD"),
+    "MOBILE_RADAR": ("AGM88", "AGM65"),
+    "SAM_SITE": ("AGM88", "JDAM", "AGM65", "GUN_POD"),
     "AAA_SITE": ("JDAM", "AGM65", "GUN_POD"),
     "GROUND_VEHICLE": ("AGM65", "JDAM", "GUN_POD"),
     "SURFACE_VESSEL": ("AGM84", "JDAM"),
@@ -2458,21 +2458,41 @@ def _pack_payloads_for_demand(
                     if remaining[ttype] <= 0:
                         short_types = [t for t, n in remaining.items() if n > 0]
                     continue
-            # Variety fill: alternate primary weapons (no air-to-air / SAM).
-            fill_order: list[WeaponType] = ["JDAM", "AGM65", "AGM88", "AGM84", "GUN_POD"]
+            # Fill leftover slots from unmet demand, not always a JDAM.
+            fill_order: list[WeaponType] = []
+            for ttype in pack_types:
+                if remaining.get(ttype, 0) > 0:
+                    fill_order.extend(_WEAPON_PREFERENCE[ttype])
+            fill_order.extend(["JDAM", "AGM65", "AGM84", "AGM88", "GUN_POD"])
             placed = False
+            seen: set[str] = set()
             for weapon in fill_order:
+                if weapon in seen:
+                    continue
+                seen.add(weapon)
                 if _add_weapon(payload, weapon, frame, 1):
                     placed = True
                     break
             if not placed:
                 break
 
-    # Strip zero counts for cleaner payloads.
-    return [
+    packed = [
         {w: c for w, c in payload.items() if c > 0} or {"JDAM": 1}
         for payload in payloads
     ]
+    # Keep some AGM-65s for radars: the AGM-88 needs an emitting target.
+    if any(ttype == "MOBILE_RADAR" for _, ttype, _, _ in records):
+        if not any(p.get("AGM65", 0) > 0 for p in packed):
+            for payload, frame in zip(packed, frames):
+                if payload.get("AGM88", 0) > 0:
+                    payload["AGM88"] -= 1
+                    if payload["AGM88"] <= 0:
+                        del payload["AGM88"]
+                    payload["AGM65"] = payload.get("AGM65", 0) + 1
+                    break
+                if _add_weapon(payload, "AGM65", frame, 1):
+                    break
+    return packed
 
 
 def _repair_ceiling_loadout(
@@ -2488,8 +2508,9 @@ def _repair_ceiling_loadout(
 
     obstacles = obstacle_rows(terrain)
 
-    def drop_ceiling_weapon(jet: JetSpec) -> bool:
-        for weapon in ("JDAM", "GUN_POD"):
+    def drop_ceiling_weapon(jet: JetSpec, *, allow_agm88: bool = False) -> bool:
+        order = ("JDAM", "GUN_POD", "AGM88") if allow_agm88 else ("JDAM", "GUN_POD")
+        for weapon in order:
             if jet.payload.get(weapon, 0) > 0:
                 jet.payload[weapon] -= 1
                 if jet.payload[weapon] <= 0:
@@ -2497,40 +2518,64 @@ def _repair_ceiling_loadout(
                 return True
         return False
 
-    def jdam_can_cover(position: tuple[float, float]) -> bool:
-        return any(
-            jet_can_reach_round_trip(jet, home_base, position)
-            and _weapon_releasable_at("JDAM", jet.frame_type, position, terrain, obstacles)
-            for jet in jets
-        )
+    def jdam_damage_at(position: tuple[float, float]) -> int:
+        total = 0
+        for jet in jets:
+            if not jet_can_reach_round_trip(jet, home_base, position):
+                continue
+            if _weapon_releasable_at("JDAM", jet.frame_type, position, terrain, obstacles):
+                total += jet.payload.get("JDAM", 0)
+        return total
 
     # Joint demand: targets no JDAM can be released on must be covered by
     # weapons without a ceiling. Checking each target alone reuses the same
     # AGM-65 pool and under-counts.
-    need_ground = 0
+    need_radar = 0
+    need_agm65 = 0
     need_ship = 0
     high_positions: list[tuple[TargetType, tuple[float, float]]] = []
+    jdam_left = {jet.agent_id: jet.payload.get("JDAM", 0) for jet in jets}
     for _eid, ttype, position, hp in records:
-        if ttype == "SURFACE_VESSEL":
-            if not jdam_can_cover(position):
-                need_ship += hp
-                high_positions.append((ttype, position))
-            continue
-        if ttype == "MOBILE_RADAR" or not jdam_can_cover(position):
-            need_ground += hp
+        if ttype in ("MOBILE_RADAR", "SAM_SITE"):
+            need_radar += hp
             high_positions.append((ttype, position))
+            continue
+        cover = 0
+        for jet in jets:
+            if cover >= hp:
+                break
+            if jdam_left[jet.agent_id] <= 0:
+                continue
+            if not jet_can_reach_round_trip(jet, home_base, position):
+                continue
+            if not _weapon_releasable_at(
+                "JDAM", jet.frame_type, position, terrain, obstacles
+            ):
+                continue
+            take = min(jdam_left[jet.agent_id], hp - cover)
+            jdam_left[jet.agent_id] -= take
+            cover += take
+        short = hp - cover
+        if short <= 0:
+            continue
+        if ttype == "SURFACE_VESSEL":
+            need_ship += short
+        else:
+            need_agm65 += short
+        high_positions.append((ttype, position))
 
     def pool(weapon: WeaponType) -> int:
         dmg = config.WEAPON_CATALOG[weapon].damage_per_hit
         return sum(jet.payload.get(weapon, 0) * dmg for jet in jets)
 
     def place(replacement: WeaponType, position: tuple[float, float]) -> bool:
+        allow_agm88 = replacement == "AGM65"
         for jet in jets:
             if not jet_can_reach_round_trip(jet, home_base, position):
                 continue
             if _add_weapon(jet.payload, replacement, jet.frame_type, 1):
                 return True
-            if drop_ceiling_weapon(jet) and _add_weapon(
+            if drop_ceiling_weapon(jet, allow_agm88=allow_agm88) and _add_weapon(
                 jet.payload, replacement, jet.frame_type, 1
             ):
                 return True
@@ -2541,17 +2586,73 @@ def _repair_ceiling_loadout(
         return False
 
     guard = 0
-    while pool("AGM65") + pool("AGM88") < need_ground and guard < 64:
+    while pool("AGM65") < need_agm65 and guard < 64:
         guard += 1
-        pos = next((p for t, p in high_positions if t != "SURFACE_VESSEL"), None)
+        pos = next(
+            (p for t, p in high_positions if t not in ("SURFACE_VESSEL", "MOBILE_RADAR", "SAM_SITE")),
+            None,
+        )
         if pos is None or not place("AGM65", pos):
             break
+    guard = 0
+    while pool("AGM65") + pool("AGM88") < need_radar and guard < 64:
+        guard += 1
+        pos = next((p for t, p in high_positions if t in ("MOBILE_RADAR", "SAM_SITE")), None)
+        if pos is None or not place("AGM88", pos):
+            if pos is None or not place("AGM65", pos):
+                break
     guard = 0
     while pool("AGM84") < need_ship and guard < 32:
         guard += 1
         pos = next((p for t, p in high_positions if t == "SURFACE_VESSEL"), None)
         if pos is None or not place("AGM84", pos):
             break
+
+
+def _force_ceiling_swaps(
+    jets: list[JetSpec],
+    targets: list[TargetSpec],
+    sam_sites: list[SamSiteSpec],
+    home_base: tuple[float, float],
+    group_ids_by_entity: dict[str, str] | None,
+    group_centers: dict[str, tuple[float, float]] | None,
+    *,
+    tanks: list[TankSpec] | None = None,
+    corvettes: list | None = None,
+    terrain: TerrainGrid | None = None,
+) -> bool:
+    """Keep swapping a JDAM/GUN_POD/AGM-88 for an AGM-65 until the roster passes."""
+    kwargs = dict(
+        tanks=tanks,
+        corvettes=corvettes,
+        terrain=terrain,
+    )
+    if _roster_passes_static(
+        jets, targets, sam_sites, home_base, group_ids_by_entity, group_centers, **kwargs
+    ):
+        return True
+    for _ in range(16):
+        swapped = False
+        for jet in jets:
+            for weapon in ("JDAM", "GUN_POD", "AGM88"):
+                if jet.payload.get(weapon, 0) <= 0:
+                    continue
+                jet.payload[weapon] -= 1
+                if jet.payload[weapon] <= 0:
+                    del jet.payload[weapon]
+                if _add_weapon(jet.payload, "AGM65", jet.frame_type, 1):
+                    swapped = True
+                    break
+                jet.payload[weapon] = jet.payload.get(weapon, 0) + 1
+            if swapped:
+                break
+        if not swapped:
+            break
+        if _roster_passes_static(
+            jets, targets, sam_sites, home_base, group_ids_by_entity, group_centers, **kwargs
+        ):
+            return True
+    return False
 
 
 def _roster_passes_static(
@@ -2764,7 +2865,7 @@ def _auto_balanced_roster(
                         have += dmg
 
         _repair_ceiling_loadout(jets, post_records, home, enemies.terrain)
-        if _roster_passes_static(
+        if _force_ceiling_swaps(
             jets,
             state.targets,
             state.sam_sites,
@@ -2797,7 +2898,7 @@ def _auto_balanced_roster(
                 home,
                 enemies.terrain,
             )
-            if _roster_passes_static(
+            if _force_ceiling_swaps(
                 jets,
                 state.targets,
                 state.sam_sites,

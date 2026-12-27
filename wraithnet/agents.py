@@ -102,7 +102,7 @@ def compute_bid_proposals(
     )
     frame = config.JET_FRAME_CATALOG.get(observation.frame_type)
     cooldown = int(getattr(frame, "flare_cooldown_ticks", 2) or 2) if frame else 2
-    return build_bid_proposals(
+    proposals = build_bid_proposals(
         bidder_id=observation.agent_id,
         position=observation.current_position,
         altitude=float(observation.current_altitude),
@@ -138,6 +138,38 @@ def compute_bid_proposals(
         tour=tour,
         planner=planner,
     )
+    if config.WEAPON_RESERVATION:
+        proposals = _reserve_scarce_weapons(observation, target, proposals)
+    return proposals
+
+
+def _reserve_scarce_weapons(
+    observation: Observation,
+    target: TargetInfo,
+    proposals: list,
+) -> list:
+    """Hold back a weapon that is the only one able to kill some other target."""
+    if not proposals:
+        return proposals
+    reserved: set[str] = set()
+    for other in observation.known_targets:
+        if other.target_id == target.target_id or other.hp_remaining <= 0:
+            continue
+        able = [
+            weapon
+            for weapon, count in observation.payload.items()
+            if count > 0
+            and config.WEAPON_CATALOG[weapon].suitability.get(other.target_type, 0.0) > 0
+            and release_reachable(
+                config.WEAPON_CATALOG[weapon], other.min_overflight_altitude
+            )
+        ]
+        if len(set(able)) == 1:
+            reserved.add(able[0])
+    if not reserved:
+        return proposals
+    kept = [p for p in proposals if p.weapon_type not in reserved]
+    return kept or proposals
 
 
 def route_planner(
