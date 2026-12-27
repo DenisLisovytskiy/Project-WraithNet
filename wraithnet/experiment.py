@@ -154,6 +154,7 @@ def run_one(job: dict) -> dict:
             generation_seed=job["seed"],
             feasible=generated.feasibility.feasible,
             commit=job["commit"] or "unknown",
+            agents=bridge.agents,
         )
         record["messages_sent"] = bridge.broker.messages_sent
         record["hp_destroyed"], record["hp_total"] = _hostile_hp(bridge.model)
@@ -214,6 +215,15 @@ def summary_table(rows: list[dict]) -> str:
             f"{sum(r['targets_destroyed'] for r in flown)}"
             f" / {sum(r['total_targets'] for r in flown)}"
         )
+        causes = Counter(
+            str(r["failure_cause"])
+            for r in flown
+            if r.get("failure_cause")
+        )
+        if causes:
+            lines.append("failure causes:")
+            for name, n in causes.most_common():
+                lines.append(f"  {name:<20}{n:>5}")
     return "\n".join(lines)
 
 

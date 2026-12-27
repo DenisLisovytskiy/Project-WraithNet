@@ -326,6 +326,7 @@ packaging/          PyInstaller build recipe
 - **Realism, scale and usability, the roadmap for Phases 85–93 (planned):** [doc 35](docs/35_Realism_Scale_and_Usability_Roadmap_Phases_85_93.md)
 - **Task allocation beyond the single contract (Phase 64):** [doc 29](docs/29_Task_Allocation_Beyond_Single_Contract_Design_Document.md), results in [report 30](docs/30_Multi_Task_Commitment_Report.md)
 - **Behaviour layer and threat-aware routing (Phase 65):** [doc 31](docs/31_Behaviour_Layer_and_Threat_Aware_Routing_Design_Document.md), results in [report 32](docs/32_Behaviour_Layer_Report.md)
+- **Honest feasibility and the failure ledger (Phase 66):** [report 36](docs/36_Honest_Feasibility_Report.md)
 - **Changes made outside the phase plan:** [doc 24](docs/24_Post_Phase_Changes_Record.md)
 - **Phase-by-phase build plan:** [`docs/phases/`](docs/phases/)
 

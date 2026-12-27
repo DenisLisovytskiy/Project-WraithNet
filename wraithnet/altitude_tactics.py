@@ -10,6 +10,7 @@ import math
 
 from wraithnet import config
 from wraithnet.schemas import AltitudeRules, Observation, TargetInfo
+from wraithnet.terrain import TerrainGrid, lookahead_required_altitude, obstacle_rows
 
 
 def climb_rate(frame: config.JetFrameSpec) -> float:
@@ -17,6 +18,33 @@ def climb_rate(frame: config.JetFrameSpec) -> float:
     return min(
         frame.max_climb_per_tick,
         frame.max_speed * math.sin(math.radians(frame.pitch_limit_deg)),
+    )
+
+
+def min_overflight_altitude(
+    terrain: TerrainGrid,
+    position: tuple[float, float],
+    frame: config.JetFrameSpec,
+    rules: AltitudeRules,
+    obstacles=None,
+) -> float:
+    """Lowest altitude ``frame`` can hold, level, over ``position``.
+
+    Shared by the world and the feasibility check so both use one floor.
+    """
+    if obstacles is None:
+        obstacles = obstacle_rows(terrain)
+    return max(
+        frame.min_combat_altitude,
+        lookahead_required_altitude(
+            terrain,
+            (float(position[0]), float(position[1])),
+            reach_per_tick=frame.max_speed,
+            climb_per_tick=climb_rate(frame),
+            clearance=rules.terrain_clearance,
+            lag_ticks=math.ceil(frame.pitch_limit_deg / frame.pitch_rate_deg_per_tick),
+            obstacles=obstacles,
+        ),
     )
 
 

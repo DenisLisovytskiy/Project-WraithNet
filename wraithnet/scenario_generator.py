@@ -2194,8 +2194,7 @@ def _combined_arms_forecast_records(
 
     records: list[tuple[str, TargetType, tuple[float, float], int]] = []
     enemy_tanks = int(getattr(parameters, "enemy_tank_count", 0) or 0)
-    friendly_tanks = int(getattr(parameters, "friendly_tank_count", 0) or 0)
-    if enemy_tanks > 0 and friendly_tanks <= 0:
+    if enemy_tanks > 0:
         tank_hp = int(TANK_FRAME_CATALOG["MBT_STANDARD"].hp)
         for i in range(enemy_tanks):
             records.append(
@@ -2236,14 +2235,17 @@ def _combined_arms_unit_records(
 
     records: list[tuple[str, TargetType, tuple[float, float], int]] = []
     tank_list = list(tanks or [])
+    # Phase 66: budget air ammunition for enemy tanks even when friendly
+    # tanks exist; jets still attack them. ``credit_friendly_tanks`` is kept
+    # for the jetless path only.
     has_friendly = any(t.faction == "FRIENDLY" for t in tank_list)
-    if not (credit_friendly_tanks and has_friendly):
-        for tank in tank_list:
-            if tank.faction != "ENEMY":
-                continue
-            frame = TANK_FRAME_CATALOG[tank.frame_type]
-            hp = int(tank.hp if tank.hp is not None else frame.hp)
-            records.append((tank.unit_id, "GROUND_VEHICLE", tank.position, hp))
+    _ = (credit_friendly_tanks, has_friendly)
+    for tank in tank_list:
+        if tank.faction != "ENEMY":
+            continue
+        frame = TANK_FRAME_CATALOG[tank.frame_type]
+        hp = int(tank.hp if tank.hp is not None else frame.hp)
+        records.append((tank.unit_id, "GROUND_VEHICLE", tank.position, hp))
 
     for corvette in list(corvettes or []):
         frame = NAVAL_FRAME_CATALOG[corvette.frame_type]
@@ -2323,15 +2325,45 @@ def _demand_by_type(
     }
 
 
+def _weapon_releasable_at(
+    weapon: WeaponType,
+    frame: JetFrameType,
+    position: tuple[float, float],
+    terrain: TerrainGrid | None,
+    obstacles,
+) -> bool:
+    spec = config.WEAPON_CATALOG[weapon]
+    if spec.max_release_altitude is None or terrain is None:
+        return True
+    from wraithnet.altitude_tactics import min_overflight_altitude
+    from wraithnet.schemas import AltitudeRules
+    from wraithnet.weapons_release import release_reachable
+
+    floor = min_overflight_altitude(
+        terrain,
+        position,
+        config.JET_FRAME_CATALOG[frame],
+        AltitudeRules(),
+        obstacles=obstacles,
+    )
+    return release_reachable(spec, floor)
+
+
 def _pack_payloads_for_demand(
     frames: list[JetFrameType],
     home_base: tuple[float, float],
     records: list[tuple[str, TargetType, tuple[float, float], int]],
     demand: dict[TargetType, int],
     rng: random.Random,
+    terrain: TerrainGrid | None = None,
 ) -> list[dict[WeaponType, int]]:
     payloads = [_empty_payload() for _ in frames]
     remaining = dict(demand)
+    obstacles = None
+    if terrain is not None:
+        from wraithnet.terrain import obstacle_rows
+
+        obstacles = obstacle_rows(terrain)
 
     # Cover each objective type with preferred weapons on jets that can reach
     # at least one objective of that type.
@@ -2389,6 +2421,11 @@ def _pack_payloads_for_demand(
                     dmg = weapon_eligible_damage(weapon, ttype)
                     if dmg <= 0:
                         continue
+                    if positions and not any(
+                        _weapon_releasable_at(weapon, frame, pos, terrain, obstacles)
+                        for pos in positions
+                    ):
+                        continue
                     if _add_weapon(payloads[ji], weapon, frame, 1):
                         need -= dmg
                         remaining[ttype] = need
@@ -2436,6 +2473,85 @@ def _pack_payloads_for_demand(
         {w: c for w, c in payload.items() if c > 0} or {"JDAM": 1}
         for payload in payloads
     ]
+
+
+def _repair_ceiling_loadout(
+    jets: list[JetSpec],
+    records: list[tuple[str, TargetType, tuple[float, float], int]],
+    home_base: tuple[float, float],
+    terrain: TerrainGrid | None,
+) -> None:
+    """Swap ceiling-limited rounds for weapons that can be released on high targets."""
+    if terrain is None or not jets:
+        return
+    from wraithnet.terrain import obstacle_rows
+
+    obstacles = obstacle_rows(terrain)
+
+    def drop_ceiling_weapon(jet: JetSpec) -> bool:
+        for weapon in ("JDAM", "GUN_POD"):
+            if jet.payload.get(weapon, 0) > 0:
+                jet.payload[weapon] -= 1
+                if jet.payload[weapon] <= 0:
+                    del jet.payload[weapon]
+                return True
+        return False
+
+    def jdam_can_cover(position: tuple[float, float]) -> bool:
+        return any(
+            jet_can_reach_round_trip(jet, home_base, position)
+            and _weapon_releasable_at("JDAM", jet.frame_type, position, terrain, obstacles)
+            for jet in jets
+        )
+
+    # Joint demand: targets no JDAM can be released on must be covered by
+    # weapons without a ceiling. Checking each target alone reuses the same
+    # AGM-65 pool and under-counts.
+    need_ground = 0
+    need_ship = 0
+    high_positions: list[tuple[TargetType, tuple[float, float]]] = []
+    for _eid, ttype, position, hp in records:
+        if ttype == "SURFACE_VESSEL":
+            if not jdam_can_cover(position):
+                need_ship += hp
+                high_positions.append((ttype, position))
+            continue
+        if ttype == "MOBILE_RADAR" or not jdam_can_cover(position):
+            need_ground += hp
+            high_positions.append((ttype, position))
+
+    def pool(weapon: WeaponType) -> int:
+        dmg = config.WEAPON_CATALOG[weapon].damage_per_hit
+        return sum(jet.payload.get(weapon, 0) * dmg for jet in jets)
+
+    def place(replacement: WeaponType, position: tuple[float, float]) -> bool:
+        for jet in jets:
+            if not jet_can_reach_round_trip(jet, home_base, position):
+                continue
+            if _add_weapon(jet.payload, replacement, jet.frame_type, 1):
+                return True
+            if drop_ceiling_weapon(jet) and _add_weapon(
+                jet.payload, replacement, jet.frame_type, 1
+            ):
+                return True
+            if replacement == "AGM84" and drop_ceiling_weapon(jet) and _add_weapon(
+                jet.payload, replacement, jet.frame_type, 1
+            ):
+                return True
+        return False
+
+    guard = 0
+    while pool("AGM65") + pool("AGM88") < need_ground and guard < 64:
+        guard += 1
+        pos = next((p for t, p in high_positions if t != "SURFACE_VESSEL"), None)
+        if pos is None or not place("AGM65", pos):
+            break
+    guard = 0
+    while pool("AGM84") < need_ship and guard < 32:
+        guard += 1
+        pos = next((p for t, p in high_positions if t == "SURFACE_VESSEL"), None)
+        if pos is None or not place("AGM84", pos):
+            break
 
 
 def _roster_passes_static(
@@ -2493,6 +2609,7 @@ def _roster_passes_static(
     blocking = error_codes & {
         "NO_SUITABLE_WEAPON",
         "INSUFFICIENT_DAMAGE",
+        "RELEASE_CEILING",
         "FUEL_REACH",
         "EMPTY_LOADOUT",
         "NO_ANTI_ARMOR_CAPABILITY",
@@ -2582,7 +2699,9 @@ def _auto_balanced_roster(
             corvettes=state.corvettes,
         )
         pack_demand = _demand_by_type(pack_records, parameters.friendly_reserve_factor)
-        payloads = _pack_payloads_for_demand(frames, home, pack_records, pack_demand, rng)
+        payloads = _pack_payloads_for_demand(
+            frames, home, pack_records, pack_demand, rng, terrain=enemies.terrain
+        )
 
         # Placeholder positions — launch placement happens later.
         jets = [
@@ -2626,9 +2745,17 @@ def _auto_balanced_roster(
                 if short <= 0:
                     break
                 prefs = _WEAPON_PREFERENCE.get(ttype, ("JDAM",))
+                type_positions = [pos for _, t, pos, _ in post_records if t == ttype]
                 for weapon in prefs:
                     dmg = weapon_eligible_damage(weapon, ttype)
                     if dmg <= 0:
+                        continue
+                    if type_positions and not any(
+                        _weapon_releasable_at(
+                            weapon, jet.frame_type, pos, enemies.terrain, None
+                        )
+                        for pos in type_positions
+                    ):
                         continue
                     while short > 0 and _add_weapon(
                         jet.payload, weapon, jet.frame_type, 1
@@ -2636,6 +2763,7 @@ def _auto_balanced_roster(
                         short -= dmg
                         have += dmg
 
+        _repair_ceiling_loadout(jets, post_records, home, enemies.terrain)
         if _roster_passes_static(
             jets,
             state.targets,
@@ -2655,6 +2783,19 @@ def _auto_balanced_roster(
                 state.targets[i].hp_required = original.hp_required
             _try_realize_cooperation(
                 state, jets, home, parameters, enemies.cooperation_candidate_ids
+            )
+            _repair_ceiling_loadout(
+                jets,
+                _records_for_auto_balance(
+                    parameters,
+                    state.targets,
+                    state.sam_sites,
+                    home,
+                    tanks=state.tanks,
+                    corvettes=state.corvettes,
+                ),
+                home,
+                enemies.terrain,
             )
             if _roster_passes_static(
                 jets,
@@ -3469,6 +3610,7 @@ def generate_scenario(parameters: GenerationParameters) -> GenerationResult:
         blocking = error_codes & {
             "NO_SUITABLE_WEAPON",
             "INSUFFICIENT_DAMAGE",
+            "RELEASE_CEILING",
             "FUEL_REACH",
             "EMPTY_LOADOUT",
             "NO_ANTI_ARMOR_CAPABILITY",

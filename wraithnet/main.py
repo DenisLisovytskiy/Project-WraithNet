@@ -169,6 +169,7 @@ def main(argv: list[str] | None = None) -> None:
             preset=preset,
             generation_seed=args.seed,
             feasible=feasible,
+            agents=bridge.agents,
         )
         out = Path(args.summary_json)
         out.parent.mkdir(parents=True, exist_ok=True)
