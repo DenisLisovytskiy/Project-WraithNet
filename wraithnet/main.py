@@ -193,6 +193,8 @@ def main(argv: list[str] | None = None) -> None:
         f"returned to base: {summary['jets_returned_to_base']} / "
         f"still flying: {summary['jets_still_flying']}"
     )
+    if summary.get("stock_used"):
+        print(f"Sorties: {summary.get('sorties_per_jet')}  stock used: {summary['stock_used']}")
     print(f"Total distance traveled: {summary['total_distance_traveled']:.2f}")
     print(
         f"Total missiles fired: {summary['total_missiles_fired']} "

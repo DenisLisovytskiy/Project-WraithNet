@@ -159,6 +159,8 @@ class GenerationParameters(BaseModel):
     naval_enabled: bool = False
     sam_ir_fraction: float = Field(default=0.0, ge=0.0, le=1.0)
     jet_flare_fraction: float = Field(default=1.0, ge=0.0, le=1.0)
+    # Phase 69: attach a reload stock equal to the starting roster. Default off.
+    base_rearm: bool = False
 
     @model_validator(mode="after")
     def _validate(self) -> GenerationParameters:
