@@ -127,7 +127,7 @@ Paired per-seed differences from the baseline, 95% bootstrap interval, for the t
 | [68](phases/Phase_68_Re-Judge_and_Consolidate_Switches.md) | Re-judge and consolidate the switches | 67 | The Phase 61–65 verdicts were reached on short-ammunition missions | Partial |
 | [69](phases/Phase_69_Rearm_and_Multi_Sortie_Operations.md) | Rearm and multi-sortie operations | 68 | Makes fuel, the base and time matter | Done |
 | [70](phases/Phase_70_Coordinated_Salvo_Against_Ships.md) | Coordinated salvo against ships | 68 | A task one jet often cannot do alone | Done (Part A: no salvo) |
-| [71](phases/Phase_71_Reactive_Enemy_Air_Defence.md) | Reactive enemy air defence | 68 | Threat memory and routing need an enemy that changes | Planned |
+| [71](phases/Phase_71_Reactive_Enemy_Air_Defence.md) | Reactive enemy air defence | 68 | Threat memory and routing need an enemy that changes | Partial |
 | [72](phases/Phase_72_Enemy_Aircraft_and_Air_to_Air.md) | Enemy aircraft and air-to-air | 71 | Largest new domain; design document first | Planned |
 | [73](phases/Phase_73_Escort_and_Patrol_Roles.md) | Escort and patrol roles | 72 | Needs something to escort against | Planned |
 | [74](phases/Phase_74_Auction_Inspector_and_Run_Comparison.md) | Auction inspector and run comparison | 91 (Part A) | The data is already recorded; needs seeking in the 3D viewer | Planned |

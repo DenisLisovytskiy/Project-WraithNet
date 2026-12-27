@@ -331,6 +331,7 @@ packaging/          PyInstaller build recipe
 - **Switch re-judge (Phase 68, partial):** [doc 38](docs/38_Switch_Rejudge_Decision_Rule.md), [report 39](docs/39_Switch_Rejudge_Report.md)
 - **Rearm and multi-sortie operations (Phase 69):** [report 40](docs/40_Rearm_and_Multi_Sortie_Report.md)
 - **Coordinated salvo against ships (Phase 70):** [report 41](docs/41_Coordinated_Salvo_Report.md)
+- **Reactive enemy air defence (Phase 71, partial):** [doc 42](docs/42_Reactive_Enemy_Air_Defence_Design.md), [report 43](docs/43_Reactive_Air_Defence_Report.md)
 - **Changes made outside the phase plan:** [doc 24](docs/24_Post_Phase_Changes_Record.md)
 - **Phase-by-phase build plan:** [`docs/phases/`](docs/phases/)
 

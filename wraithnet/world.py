@@ -30,7 +30,7 @@ Phase 52: weapon release attitude envelopes on STRIKE/LAUNCH.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Literal
 
 import mesa
@@ -114,9 +114,12 @@ from wraithnet.schemas import (
 )
 from wraithnet.taxonomy import are_hostile, reject_engagement, target_class_for_target_type
 from wraithnet.altitude_tactics import climb_rate, min_overflight_altitude
+from wraithnet.combat_rng import keyed_unit_float
 from wraithnet.terrain import (
     TerrainGrid,
+    cell_center,
     has_line_of_sight,
+    is_passable,
     lookahead_required_altitude,
     obstacle_rows,
     obstacle_height_at,
@@ -334,6 +337,11 @@ class SamSiteAgent(mesa.Agent):
         self.cooldown_ticks: int = int(cooldown_ticks)
         self.cooldown_remaining: int = 0
         self.sam_frame_ref: str = sam_frame_ref
+        self.emitting: bool = True
+        self.moving: bool = False
+        self.silent_ticks: int = 0
+        self.launches: int = 0
+        self.move_dest: tuple[float, float] | None = None
 
 
 class EwJammerAgent(mesa.Agent):
@@ -374,6 +382,7 @@ class WraithNetModel(mesa.Model):
         self.targets: dict[str, TargetState] = {}
         self.jets: dict[str, JetAgent] = {}
         self.sam_sites: dict[str, SamSiteAgent] = {}
+        self._sam_spawn_xy: dict[str, tuple[float, float]] = {}
         self.jammers: dict[str, EwJammerAgent] = {}
         self.carriers: dict[str, CarrierState] = {}
         self.corvettes: dict[str, CorvetteState] = {}
@@ -583,6 +592,8 @@ class WraithNetModel(mesa.Model):
                 target_type=s.target_type,
             )
             loadout = getattr(s, "missile_loadout", None)
+            self._sam_spawn_xy = getattr(self, "_sam_spawn_xy", {})
+            self._sam_spawn_xy[s.target_id] = tuple(s.position)
             self.sam_sites[s.target_id] = SamSiteAgent(
                 self,
                 s.target_id,
@@ -796,6 +807,7 @@ class WraithNetModel(mesa.Model):
 
         # Phase 43: tank AI movement (select → turn/path → separate).
         self._step_all_tanks()
+        self._step_sam_moves()
 
         for jet in self.jets.values():
             if jet.on_ground:
@@ -1597,13 +1609,171 @@ class WraithNetModel(mesa.Model):
                 return wt
         return None
 
+    def _sam_sense_radius(self, target_id: str) -> float:
+        sam = self.sam_sites.get(target_id)
+        if (
+            sam is not None
+            and self._scenario.reactive_sam.emission_control
+            and not sam.emitting
+        ):
+            return config.SENSOR_RADIUS * 0.5
+        return config.SENSOR_RADIUS
+
+    def _set_sam_emitting(self, sam: SamSiteAgent, emitting: bool) -> None:
+        sam.emitting = emitting
+        if not emitting:
+            sam.silent_ticks = 0
+        target = self.targets[sam.target_id]
+        target.signature = replace(target.signature, radar_emitter=emitting)
+
+    def _site_jammed(self, sam: SamSiteAgent) -> bool:
+        return any(
+            math.dist(sam.position, jammer.position) <= config.JAM_RADIUS
+            for jammer in self.jammers.values()
+        )
+
+    def _sam_sees_jet(self, sam: SamSiteAgent, jet: JetAgent) -> bool:
+        if math.dist(jet.pos, sam.position) > config.SAM_ENGAGEMENT_RANGE:
+            return False
+        return self.has_combat_los(
+            sam.position, config.SAM_SENSOR_HEIGHT, jet.pos, jet.altitude
+        )
+
+    def _sam_linked(self, a: SamSiteAgent, b: SamSiteAgent) -> bool:
+        rules = self._scenario.reactive_sam
+        if a.target_id == b.target_id or not rules.warning_network:
+            return False
+        if math.dist(a.position, b.position) > rules.warning_range:
+            return False
+        return not (self._site_jammed(a) or self._site_jammed(b))
+
+    def _agm88_inbound(self, sam_id: str) -> bool:
+        return any(
+            m.status == "IN_FLIGHT"
+            and m.weapon_type == "AGM88"
+            and m.target_id == sam_id
+            for m in self.missiles
+        )
+
+    def _agm88_hit_probability(self, missile: MissileState) -> float | None:
+        rules = self._scenario.reactive_sam
+        if missile.weapon_type != "AGM88" or not rules.emission_control:
+            return None
+        sam = self.sam_sites.get(missile.target_id)
+        if sam is None or sam.emitting:
+            return None
+        return config.WEAPON_CATALOG["AGM88"].base_hit_probability * rules.silent_hit_factor
+
+    def _update_reactive_sams(self) -> None:
+        rules = self._scenario.reactive_sam
+        if not (rules.emission_control or rules.warning_network or rules.shoot_and_move):
+            return
+        live = [
+            self.sam_sites[sid]
+            for sid in sorted(self.sam_sites)
+            if not self.targets[sid].is_destroyed
+        ]
+        if rules.emission_control:
+            for sam in live:
+                if sam.moving:
+                    continue
+                if sam.emitting and (
+                    self._agm88_inbound(sam.target_id)
+                    or keyed_unit_float(
+                        self.combat_seed, "SAM_AMBUSH", sam.target_id, self.tick
+                    )
+                    < rules.ambush_chance
+                ):
+                    self._set_sam_emitting(sam, False)
+                elif not sam.emitting:
+                    sam.silent_ticks += 1
+                    if sam.silent_ticks >= rules.silent_hold_ticks:
+                        self._set_sam_emitting(sam, True)
+        if rules.warning_network:
+            seen: dict[str, list[str]] = {}
+            for sam in live:
+                if rules.emission_control and not sam.emitting:
+                    seen[sam.target_id] = []
+                    continue
+                seen[sam.target_id] = [
+                    jet_id
+                    for jet_id in sorted(self.jets)
+                    if self._sam_sees_jet(sam, self.jets[jet_id])
+                ]
+            for sam in live:
+                if sam.emitting or sam.moving:
+                    continue
+                warned = False
+                for other in live:
+                    if not self._sam_linked(sam, other):
+                        continue
+                    for jet_id in seen[other.target_id]:
+                        if self._sam_sees_jet(sam, self.jets[jet_id]):
+                            warned = True
+                            break
+                    if warned:
+                        break
+                if warned:
+                    self._set_sam_emitting(sam, True)
+
+    def _pick_sam_dest(self, sam: SamSiteAgent) -> tuple[float, float] | None:
+        rules = self._scenario.reactive_sam
+        options: list[tuple[float, float]] = []
+        for row in range(self.terrain.rows):
+            for col in range(self.terrain.columns):
+                xy = cell_center(self.terrain, col, row)
+                dist = math.dist(xy, sam.position)
+                if 0.0 < dist <= rules.move_distance and is_passable(
+                    self.terrain, xy, "GROUND"
+                ):
+                    options.append(xy)
+        if not options:
+            return None
+        pick = keyed_unit_float(
+            self.combat_seed, "SAM_MOVE", sam.target_id, sam.launches, self.tick
+        )
+        return options[min(int(pick * len(options)), len(options) - 1)]
+
+    def _step_sam_moves(self) -> None:
+        if not self._scenario.reactive_sam.shoot_and_move:
+            return
+        speed = TANK_FRAME_CATALOG["MBT_STANDARD"].speed
+        for sam_id in sorted(self.sam_sites):
+            sam = self.sam_sites[sam_id]
+            if not sam.moving or sam.move_dest is None or self.targets[sam_id].is_destroyed:
+                continue
+            dx = sam.move_dest[0] - sam.position[0]
+            dy = sam.move_dest[1] - sam.position[1]
+            dist = math.hypot(dx, dy)
+            if dist <= speed:
+                nxt = sam.move_dest
+            else:
+                nxt = (
+                    sam.position[0] + dx / dist * speed,
+                    sam.position[1] + dy / dist * speed,
+                )
+            if not is_passable(self.terrain, nxt, "GROUND"):
+                sam.moving = False
+                sam.move_dest = None
+                continue
+            sam.position = nxt
+            self.targets[sam_id].position = nxt
+            if math.dist(nxt, sam.move_dest) <= 1e-9:
+                sam.moving = False
+                sam.move_dest = None
+
     def _register_sam_launches(self) -> None:
+        self._update_reactive_sams()
+        rules = self._scenario.reactive_sam
+        fired: list[tuple[str, str]] = []
         for sam_id in sorted(self.sam_sites.keys()):
             sam = self.sam_sites[sam_id]
             if self.targets[sam_id].is_destroyed:
                 continue
             if sam.cooldown_remaining > 0:
                 sam.cooldown_remaining -= 1
+                continue
+            if sam.moving or (rules.emission_control and not sam.emitting):
                 continue
             weapon_type = self._sam_preferred_weapon(sam)
             if weapon_type is None:
@@ -1628,6 +1798,15 @@ class WraithNetModel(mesa.Model):
             if not candidates:
                 continue
             candidates.sort()
+            if rules.warning_network:
+                taken = {
+                    jet_id
+                    for other_id, jet_id in fired
+                    if self._sam_linked(sam, self.sam_sites[other_id])
+                }
+                free = [c for c in candidates if c[1] not in taken]
+                if free:
+                    candidates = free
             jet = self.jets[candidates[0][1]]
             req = LaunchRequest(
                 shooter_id=sam_id,
@@ -1654,8 +1833,22 @@ class WraithNetModel(mesa.Model):
             def _consume(s=sam, wt=weapon_type) -> None:
                 s.missile_loadout[wt] = s.missile_loadout.get(wt, 0) - 1
                 s.cooldown_remaining = s.cooldown_ticks
+                s.launches += 1
 
-            self.try_launch(req, consume_ammo=_consume, log_strike=False)
+            ack = self.try_launch(req, consume_ammo=_consume, log_strike=False)
+            if ack.accepted:
+                fired.append((sam_id, jet.agent_id))
+            if (
+                ack.accepted
+                and rules.shoot_and_move
+                and sam.launches >= rules.launches_before_move
+                and not sam.moving
+            ):
+                dest = self._pick_sam_dest(sam)
+                if dest is not None:
+                    sam.moving = True
+                    sam.move_dest = dest
+                    sam.launches = 0
 
     def _target_position_for_missile(
         self, missile: MissileState
@@ -1735,7 +1928,11 @@ class WraithNetModel(mesa.Model):
             if missile.status == "IN_FLIGHT" and terminal_contact(
                 missile, old, tgt_pos
             ):
-                outcome = resolve_impact(missile, self.combat_seed)
+                outcome = resolve_impact(
+                    missile,
+                    self.combat_seed,
+                    hit_probability=self._agm88_hit_probability(missile),
+                )
                 # Phase 41: CIWS may intercept HIT-bound anti-ship missiles
                 # before simultaneous impact resolution.
                 if outcome == "HIT" and missile.weapon_type == "AGM84":
@@ -3114,7 +3311,7 @@ class WraithNetModel(mesa.Model):
             )
             for t in self.targets.values()
             if not sensed_only
-            or math.dist(jet.pos, t.position) <= config.SENSOR_RADIUS
+            or math.dist(jet.pos, t.position) <= self._sam_sense_radius(t.target_id)
             and self.has_combat_los(
                 jet.pos,
                 jet.altitude,
@@ -3264,6 +3461,12 @@ class WraithNetModel(mesa.Model):
     def _subject_xy(self, subject_id: str) -> tuple[float, float] | None:
         """Resolve a mission-subject id to a map XY, if still present."""
         if subject_id in self.targets:
+            # A launcher that can move is briefed at its spawn, not tracked live.
+            if (
+                subject_id in self.sam_sites
+                and self._scenario.reactive_sam.shoot_and_move
+            ):
+                return tuple(self._sam_spawn_xy[subject_id])
             return tuple(self.targets[subject_id].position)
         if subject_id in self.tanks:
             return tuple(self.tanks[subject_id].position)

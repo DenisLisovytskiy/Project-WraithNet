@@ -1,5 +1,7 @@
 # Phase 71 — Reactive Enemy Air Defence
 
+> **Status: PARTIAL (2026-12-27).** Emission control, shoot-and-move and the warning network are behind `reactive_sam`, default off. Design in [doc 42](../42_Reactive_Enemy_Air_Defence_Design.md). Sweep in [report 43](../43_Reactive_Air_Defence_Report.md): CONTESTED emission 41 → 27 solved; all three together leave NIGHTMARE at 26 against a baseline of 21, so the mission is not harder on every preset. `THREAT_MEMORY` is worse on CONTESTED jets lost; the other two switches show no measurable difference. None is turned on, and none is deleted.
+
 > **LLM implementation prompt:** Assume Phases 0–68 are complete. Write a short design document first, using the next free number in `docs/`, and get it reviewed before coding. Read `_register_sam_launches` in `wraithnet/world.py` and the threat-memory code from Phase 63. Each behaviour has its own scenario-level setting, default off, so existing scenarios do not change.
 
 ## Goal

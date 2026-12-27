@@ -59,6 +59,7 @@ from wraithnet.tanks import TankSpec, tanks_mutually_reachable
 from wraithnet.scenario_schema import (
     JammerSpec,
     JetSpec,
+    ReactiveSam,
     SamSiteSpec,
     ScenarioConfig,
     TargetSpec,
@@ -3759,6 +3760,11 @@ def generate_scenario(parameters: GenerationParameters) -> GenerationResult:
             terrain=enemies.terrain,
             combat_seed=parameters.seed,
             generation=metadata,
+            reactive_sam=ReactiveSam(
+                emission_control=parameters.reactive_emission,
+                shoot_and_move=parameters.reactive_move,
+                warning_network=parameters.reactive_warn,
+            ),
             **({"mission_objectives": objectives} if objectives is not None else {}),
         )
     )

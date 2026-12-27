@@ -51,6 +51,9 @@ class WraithNetBridge:
         for agent in self.agents.values():
             agent._tick_clock = lambda: self.model.tick
             agent._negotiation_log = self.model.negotiation_events.append
+            agent.sam_emission_control = bool(
+                self.model._scenario.reactive_sam.emission_control
+            )
         self._tasks: list[asyncio.Task] = []
         # Loss notifications and negotiations that span ticks (latency > 0).
         self._background: list[asyncio.Future] = []

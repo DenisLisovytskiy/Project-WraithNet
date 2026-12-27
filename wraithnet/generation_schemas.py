@@ -161,6 +161,9 @@ class GenerationParameters(BaseModel):
     jet_flare_fraction: float = Field(default=1.0, ge=0.0, le=1.0)
     # Phase 69: attach a reload stock equal to the starting roster. Default off.
     base_rearm: bool = False
+    reactive_emission: bool = False
+    reactive_move: bool = False
+    reactive_warn: bool = False
 
     @model_validator(mode="after")
     def _validate(self) -> GenerationParameters:
