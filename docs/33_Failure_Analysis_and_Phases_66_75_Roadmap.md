@@ -124,7 +124,7 @@ Paired per-seed differences from the baseline, 95% bootstrap interval, for the t
 |---|---|---|---|---|
 | [66](phases/Phase_66_Honest_Feasibility_and_Failure_Ledger.md) | Honest feasibility and failure ledger | – | Nothing can be judged on missions that cannot be won | Done |
 | [67](phases/Phase_67_Loadouts_and_Weapon_Reservation.md) | Loadouts and weapon reservation | 66 | Largest measured effect | Done |
-| [68](phases/Phase_68_Re-Judge_and_Consolidate_Switches.md) | Re-judge and consolidate the switches | 67 | The Phase 61–65 verdicts were reached on short-ammunition missions | Planned |
+| [68](phases/Phase_68_Re-Judge_and_Consolidate_Switches.md) | Re-judge and consolidate the switches | 67 | The Phase 61–65 verdicts were reached on short-ammunition missions | Partial |
 | [69](phases/Phase_69_Rearm_and_Multi_Sortie_Operations.md) | Rearm and multi-sortie operations | 68 | Makes fuel, the base and time matter | Planned |
 | [70](phases/Phase_70_Coordinated_Salvo_Against_Ships.md) | Coordinated salvo against ships | 68 | A task one jet often cannot do alone | Planned |
 | [71](phases/Phase_71_Reactive_Enemy_Air_Defence.md) | Reactive enemy air defence | 68 | Threat memory and routing need an enemy that changes | Planned |

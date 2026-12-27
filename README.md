@@ -328,6 +328,7 @@ packaging/          PyInstaller build recipe
 - **Behaviour layer and threat-aware routing (Phase 65):** [doc 31](docs/31_Behaviour_Layer_and_Threat_Aware_Routing_Design_Document.md), results in [report 32](docs/32_Behaviour_Layer_Report.md)
 - **Honest feasibility and the failure ledger (Phase 66):** [report 36](docs/36_Honest_Feasibility_Report.md)
 - **Loadouts and weapon reservation (Phase 67):** [report 37](docs/37_Loadouts_and_Weapon_Reservation_Report.md)
+- **Switch re-judge (Phase 68, partial):** [doc 38](docs/38_Switch_Rejudge_Decision_Rule.md), [report 39](docs/39_Switch_Rejudge_Report.md)
 - **Changes made outside the phase plan:** [doc 24](docs/24_Post_Phase_Changes_Record.md)
 - **Phase-by-phase build plan:** [`docs/phases/`](docs/phases/)
 
