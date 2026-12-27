@@ -1,0 +1,10 @@
+{
+  "name": "loadouts_v1",
+  "description": "Phase 67 default: AGM-88 preference, reserve 2.0 on CONTESTED and NIGHTMARE, seeds 0-99.",
+  "max_ticks": 1000,
+  "presets": ["TRAINING", "STANDARD", "CONTESTED", "NIGHTMARE"],
+  "seeds": "0-99",
+  "cells": [
+    {"cell": "default", "allocator": "cnp"}
+  ]
+}

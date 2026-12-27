@@ -22,9 +22,9 @@ from wraithnet.scenario_schema import SUPPORTED_SCENARIO_VERSION, scenario_from_
 from wraithnet.world import WraithNetModel
 
 
-def test_generator_version_is_v5():
-    # v5: release-ceiling feasibility and air budget for enemy tanks.
-    assert GENERATOR_VERSION == 5
+def test_generator_version_is_v7():
+    # v7: CONTESTED/NIGHTMARE reserve 2.0 and a higher jet cap.
+    assert GENERATOR_VERSION == 7
 
 
 def test_legacy_poc_migrates_to_latest():

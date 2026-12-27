@@ -875,9 +875,13 @@ UTILITY_W_WEAPON: float = 10.0  # dominates W1+W2's <=1.5 combined range; see do
 # weapon or bidder wins; above 0 so they still bid when nobody else can.
 SCARCE_WEAPON_ROLES: dict[str, tuple[str, ...]] = {
     "AGM65": ("MOBILE_RADAR",),
-    "AGM88": ("MOBILE_RADAR",),
+    "AGM88": ("MOBILE_RADAR", "SAM_SITE"),
 }
 SCARCE_WEAPON_OFF_ROLE_FACTOR: float = 0.5
+# Phase 67: do not offer a scarce weapon on a target another carried weapon
+# can kill, while some other known target can only be killed by that scarce
+# weapon. Default off so existing runs stay unchanged.
+WEAPON_RESERVATION: bool = False
 
 # Phase 45 risk-aware score, used once any threat is known (bid_utility.score_bid).
 BID_W_CAPABILITY: float = 0.35

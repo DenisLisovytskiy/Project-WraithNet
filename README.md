@@ -75,7 +75,7 @@ Every behaviour you see in the viewer comes out of these negotiations. Nothing i
 </tr>
 <tr>
 <td width="50%"><img src="docs/assets/readme/scenario-editor.jpg" alt="Scenario editor with quick generate"><br><sub><b>Scenario editor.</b> Quick-generate by difficulty and seed, place or edit any unit, then Preview or Launch.</sub></td>
-<td width="50%"><img src="docs/assets/readme/mission-complete.jpg" alt="Mission complete summary"><br><sub><b>Mission debrief.</b> CONTESTED seed 6: 7/7 targets destroyed, 0 jets lost, all 5 back at base, 30 weapons expended. This is the best of eight sampled CONTESTED seeds, not a typical run (see <a href="docs/23_Project_State_Audit_and_Next_Phases_Roadmap.md">doc 23 §3</a>).</sub></td>
+<td width="50%"><img src="docs/assets/readme/mission-complete.jpg" alt="Mission complete summary"><br><sub><b>Mission debrief.</b> CONTESTED seed 6: 7/7 targets destroyed, 0 jets lost, all 6 back at base, 30 weapons expended. After Phase 67 this seed still solves; it is not a typical CONTESTED run (see <a href="docs/37_Loadouts_and_Weapon_Reservation_Report.md">report 37</a>).</sub></td>
 </tr>
 </table>
 
@@ -327,6 +327,7 @@ packaging/          PyInstaller build recipe
 - **Task allocation beyond the single contract (Phase 64):** [doc 29](docs/29_Task_Allocation_Beyond_Single_Contract_Design_Document.md), results in [report 30](docs/30_Multi_Task_Commitment_Report.md)
 - **Behaviour layer and threat-aware routing (Phase 65):** [doc 31](docs/31_Behaviour_Layer_and_Threat_Aware_Routing_Design_Document.md), results in [report 32](docs/32_Behaviour_Layer_Report.md)
 - **Honest feasibility and the failure ledger (Phase 66):** [report 36](docs/36_Honest_Feasibility_Report.md)
+- **Loadouts and weapon reservation (Phase 67):** [report 37](docs/37_Loadouts_and_Weapon_Reservation_Report.md)
 - **Changes made outside the phase plan:** [doc 24](docs/24_Post_Phase_Changes_Record.md)
 - **Phase-by-phase build plan:** [`docs/phases/`](docs/phases/)
 

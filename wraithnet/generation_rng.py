@@ -17,10 +17,8 @@ ENEMY_NAVAL_SALT: int = 0x454E4156_0005  # enemy naval stream
 FRIENDLY_GROUND_SALT: int = 0x4652474E_0006  # friendly ground / tanks
 ENEMY_GROUND_SALT: int = 0x4547524E_0007  # enemy ground / tanks
 LOADOUT_SALT: int = 0x4C4F4144_0008  # loadout stream
-# 5: feasibility counts weapon release ceilings and budgets air ammunition
-# for enemy tanks even when friendly tanks are present. A seed may now
-# produce a different roster than v4 did.
-GENERATOR_VERSION: int = 5
+# 7: CONTESTED and NIGHTMARE reserve factor 2.0, with room for more jets.
+GENERATOR_VERSION: int = 7
 
 _MASK64: int = (1 << 64) - 1
 # SplitMix64 finalizer constants (Steele / Lea / Hacker's Delight lineage).

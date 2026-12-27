@@ -1,0 +1,15 @@
+{
+  "name": "reserve_v1",
+  "description": "Phase 67 reserve-factor sweep, roster size free, seeds 0-19, CONTESTED and NIGHTMARE.",
+  "max_ticks": 1000,
+  "presets": ["CONTESTED", "NIGHTMARE"],
+  "seeds": "0-19",
+  "baseline_cell": "r120",
+  "cells": [
+    {"cell": "r105", "params": {"friendly_reserve_factor": 1.05}},
+    {"cell": "r120", "params": {"friendly_reserve_factor": 1.2}},
+    {"cell": "r135", "params": {"friendly_reserve_factor": 1.35}},
+    {"cell": "r160", "params": {"friendly_reserve_factor": 1.6}},
+    {"cell": "r200", "params": {"friendly_reserve_factor": 2.0}}
+  ]
+}
