@@ -1,0 +1,12 @@
+{
+  "name": "rearm_v1",
+  "description": "Phase 69: base supplies off vs on, same starting rosters, seeds 0-99.",
+  "max_ticks": 1000,
+  "presets": ["TRAINING", "STANDARD", "CONTESTED", "NIGHTMARE"],
+  "seeds": "0-99",
+  "baseline_cell": "off",
+  "cells": [
+    {"cell": "off"},
+    {"cell": "on", "params": {"base_rearm": true}}
+  ]
+}

@@ -117,7 +117,11 @@ def build_trace_tick(
                 payload=dict(jet.payload),
                 destroyed=False,
                 jammed=model._jet_is_jammed(jet),
-                role=bridge.agents[aid].role if aid in bridge.agents else None,
+                role=(
+                    "TURNAROUND"
+                    if jet.on_ground
+                    else (bridge.agents[aid].role if aid in bridge.agents else None)
+                ),
                 behaviour=bridge.agents[aid].behaviour if aid in bridge.agents else None,
                 heading=float(jet.heading),
                 fuel=max(0.0, float(jet.fuel)),
@@ -131,6 +135,9 @@ def build_trace_tick(
                 defensive_threat_id=getattr(jet, "defensive_threat_id", None),
                 inbound_threat_count=inbound_n,
                 notch_heading_cue=notch_cue,
+                turnaround_remaining=(
+                    int(jet.turnaround_remaining) if jet.on_ground else None
+                ),
             )
         )
 

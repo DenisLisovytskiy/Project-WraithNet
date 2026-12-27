@@ -2155,6 +2155,73 @@ def _payload_has_weapon(payload: dict[WeaponType, int]) -> bool:
     return any(count > 0 for count in payload.values())
 
 
+def pack_reload(
+    frame_type: JetFrameType,
+    known: list[tuple],
+    stock: dict[str, int],
+    airborne_payloads: list[dict[str, int]] | None = None,
+    terrain=None,
+) -> dict[WeaponType, int]:
+    """Greedy Phase 67 pack for one jet, limited by ``stock`` (mutated)."""
+    payload = _empty_payload()
+    remaining = {row[0]: row[2] for row in known if row[2] > 0}
+    types = {row[0]: row[1] for row in known}
+    positions = {row[0]: row[3] for row in known if len(row) > 3}
+    obstacles = None
+    if terrain is not None:
+        from wraithnet.terrain import obstacle_rows
+
+        obstacles = obstacle_rows(terrain)
+    for other in airborne_payloads or ():
+        for tid, hp in list(remaining.items()):
+            if hp <= 0:
+                continue
+            ttype = types[tid]
+            for weapon, count in other.items():
+                dmg = weapon_eligible_damage(weapon, ttype)
+                if dmg <= 0 or count <= 0:
+                    continue
+                remaining[tid] = max(0, remaining[tid] - dmg * count)
+    for row in known:
+        tid, ttype = row[0], row[1]
+        while remaining.get(tid, 0) > 0:
+            placed = False
+            for weapon in _WEAPON_PREFERENCE.get(ttype, ()):
+                if stock.get(weapon, 0) <= 0:
+                    continue
+                dmg = weapon_eligible_damage(weapon, ttype)
+                if dmg <= 0:
+                    continue
+                pos = positions.get(tid)
+                if pos is not None and not _weapon_releasable_at(
+                    weapon, frame_type, pos, terrain, obstacles
+                ):
+                    continue
+                if not _add_weapon(payload, weapon, frame_type, 1):
+                    continue
+                stock[weapon] = stock.get(weapon, 0) - 1
+                remaining[tid] -= dmg
+                placed = True
+                break
+            if not placed:
+                break
+    return payload
+
+
+def default_base_supplies(scenario) -> dict:
+    """One extra copy of the starting roster, two service slots."""
+    stock: dict[str, int] = {}
+    for jet in scenario.jets:
+        for weapon, count in jet.payload.items():
+            if count > 0:
+                stock[weapon] = stock.get(weapon, 0) + int(count)
+    return {
+        "weapons": stock,
+        "turnaround_ticks": 20,
+        "service_slots": max(1, min(2, len(scenario.jets))),
+    }
+
+
 def _add_weapon(
     payload: dict[WeaponType, int],
     weapon: WeaponType,
@@ -3754,6 +3821,13 @@ def generate_scenario(parameters: GenerationParameters) -> GenerationResult:
                 )
             )
         feasibility = feasibility.model_copy(update={"issues": extra_issues})
+
+    if parameters.base_rearm:
+        from wraithnet.scenario_schema import scenario_from_data as _reload
+
+        data = scenario.model_dump()
+        data["base_supplies"] = default_base_supplies(scenario)
+        scenario = _reload(data)
 
     return GenerationResult(
         scenario=scenario,

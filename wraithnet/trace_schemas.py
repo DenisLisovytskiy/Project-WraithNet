@@ -82,6 +82,8 @@ class JetFrame(BaseModel):
     defensive_threat_id: Optional[str] = None
     inbound_threat_count: int = 0
     notch_heading_cue: Optional[float] = None
+    # Phase 69: ticks left in turnaround; None when airborne or supplies absent.
+    turnaround_remaining: Optional[int] = None
 
 
 class CountermeasureEvent(BaseModel):

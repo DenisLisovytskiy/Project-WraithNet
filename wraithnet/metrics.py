@@ -125,7 +125,20 @@ def summarize(model) -> dict:
         "jets_destroyed": jets_destroyed,
         "jets_returned_to_base": jets_returned_to_base,
         "jets_crashed": len(model.crash_log),
-        "jets_still_flying": len(model.jets),
+        "jets_still_flying": sum(1 for jet in model.jets.values() if not jet.on_ground),
+        "sorties_per_jet": {
+            **{aid: jet.sorties for aid, jet in model.jets.items()},
+            **{
+                aid: getattr(o, "sorties", 1)
+                for aid, o in model.jet_outcomes.items()
+            },
+        },
+        "stock_used": dict(getattr(model, "stock_used", {}) or {}),
+        "bingo_returns": sum(
+            1
+            for reason in getattr(model, "rtb_reasons", {}).values()
+            if reason == "BINGO"
+        ),
         "total_distance_traveled": total_distance,
         "total_missiles_fired": len(model.strike_log),
         "per_weapon_type_missiles_fired": dict(missiles_by_weapon_type),

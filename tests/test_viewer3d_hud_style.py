@@ -213,7 +213,7 @@ def test_minimap_dots_are_pooled_reused_and_stay_inside_the_box(hud):
 
 
 def test_role_swatches_are_visible_and_keep_the_shared_ring_palette(hud):
-    assert len(hud._role_swatches) == len(ROLE_RING_COLOR) == 5
+    assert len(hud._role_swatches) == len(ROLE_RING_COLOR) == 6
     for swatch, color in zip(hud._role_swatches, ROLE_RING_COLOR.values()):
         assert tuple(swatch["frameColor"]) == pytest.approx(color)
         assert swatch["relief"] is not None
