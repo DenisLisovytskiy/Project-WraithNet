@@ -1,5 +1,7 @@
 # Phase 70 — Coordinated Salvo Against Ships
 
+> **Status: DONE (2026-12-27).** Part A in [report 41](../41_Coordinated_Salvo_Report.md): simultaneous arrival does not beat spaced arrival, so salvo contracts were not built. NIGHTMARE seed 83 finishes before the tick cap.
+
 > **LLM implementation prompt:** Assume Phases 0–68 are complete (69 is not required). Read `_try_ciws_intercept_missile` in `wraithnet/world.py`, the `AGM84` and `CIWS_GUN` entries in `wraithnet/config.py`, and `docs/32_Behaviour_Layer_Report.md` on seed 83. Do Part A first: if it shows that simultaneous arrival does not help, stop and write that down.
 
 ## Goal

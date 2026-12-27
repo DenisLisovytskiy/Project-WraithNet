@@ -126,7 +126,7 @@ Paired per-seed differences from the baseline, 95% bootstrap interval, for the t
 | [67](phases/Phase_67_Loadouts_and_Weapon_Reservation.md) | Loadouts and weapon reservation | 66 | Largest measured effect | Done |
 | [68](phases/Phase_68_Re-Judge_and_Consolidate_Switches.md) | Re-judge and consolidate the switches | 67 | The Phase 61–65 verdicts were reached on short-ammunition missions | Partial |
 | [69](phases/Phase_69_Rearm_and_Multi_Sortie_Operations.md) | Rearm and multi-sortie operations | 68 | Makes fuel, the base and time matter | Done |
-| [70](phases/Phase_70_Coordinated_Salvo_Against_Ships.md) | Coordinated salvo against ships | 68 | A task one jet often cannot do alone | Planned |
+| [70](phases/Phase_70_Coordinated_Salvo_Against_Ships.md) | Coordinated salvo against ships | 68 | A task one jet often cannot do alone | Done (Part A: no salvo) |
 | [71](phases/Phase_71_Reactive_Enemy_Air_Defence.md) | Reactive enemy air defence | 68 | Threat memory and routing need an enemy that changes | Planned |
 | [72](phases/Phase_72_Enemy_Aircraft_and_Air_to_Air.md) | Enemy aircraft and air-to-air | 71 | Largest new domain; design document first | Planned |
 | [73](phases/Phase_73_Escort_and_Patrol_Roles.md) | Escort and patrol roles | 72 | Needs something to escort against | Planned |
