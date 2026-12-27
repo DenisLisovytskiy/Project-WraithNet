@@ -752,11 +752,12 @@ TARGET_SIGNATURE_DEFAULTS: dict[TargetType, SensorSignature] = {
 
 # 2× the original PoC map — so a round-trip to a distant AO plus RTB margin fits:
 
-#   INTERCEPTOR    2000 ticks × 7.0 = 14000 units (~1.4 width round-trips)
-
-#   STRIKE_FIGHTER 6000 ticks × 5.0 = 30000 units (generated-map RTB headroom)
-
-#   HEAVY_BOMBER   8000 ticks × 3.0 = 24000 units
+#   INTERCEPTOR    180 ticks × 7.0 = 1260 units
+#   STRIKE_FIGHTER 540 ticks × 5.0 = 2700 units
+#   HEAVY_BOMBER   720 ticks × 3.0 = 2160 units
+# Phase 69 Part C: a long CONTESTED/NIGHTMARE sortie (~240 ticks median,
+# ~380 p90) can reach BINGO. 180 lets an interceptor recover after bingo.
+# Ratios between airframes stay 1 : 3 : 4.
 
 # Small PoC maps (100×100) simply have excess fuel.
 
@@ -768,7 +769,7 @@ JET_FRAME_CATALOG: dict[JetFrameType, JetFrameSpec] = {
 
         turn_rate_deg_per_tick=45.0,
 
-        fuel_capacity=2000.0,
+        fuel_capacity=180.0,
 
         fuel_burn_per_tick=1.0,
 
@@ -800,7 +801,7 @@ JET_FRAME_CATALOG: dict[JetFrameType, JetFrameSpec] = {
 
         turn_rate_deg_per_tick=25.0,
 
-        fuel_capacity=6000.0,
+        fuel_capacity=540.0,
 
         fuel_burn_per_tick=1.0,
 
@@ -832,7 +833,7 @@ JET_FRAME_CATALOG: dict[JetFrameType, JetFrameSpec] = {
 
         turn_rate_deg_per_tick=12.0,
 
-        fuel_capacity=8000.0,
+        fuel_capacity=720.0,
 
         fuel_burn_per_tick=1.0,
 

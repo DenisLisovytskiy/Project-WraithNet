@@ -90,7 +90,16 @@ class WraithNetBridge:
 
     def _jet_position(self, agent_id: str) -> tuple[float, float] | None:
         jet = self.model.jets.get(agent_id)
-        return None if jet is None else (float(jet.pos[0]), float(jet.pos[1]))
+        if jet is None or jet.on_ground:
+            return None
+        return (float(jet.pos[0]), float(jet.pos[1]))
+
+    def _airborne_ids(self) -> list[str]:
+        return [
+            aid
+            for aid in sorted(self.agents)
+            if aid in self.model.jets and not self.model.jets[aid].on_ground
+        ]
 
     def _agents_in_id_order(self) -> list[JetAgentRuntime]:
         return [self.agents[aid] for aid in sorted(self.agents)]
@@ -109,34 +118,47 @@ class WraithNetBridge:
         # 1. Broadcast state (+ push jamming status to the Broker — Phase 9)
         for agent_id in sorted(self.agents):
             agent = self.agents[agent_id]
+            jet = self.model.jets.get(agent_id)
+            if jet is None:
+                continue
+            if jet.on_ground:
+                agent.role = "TURNAROUND"
+                self.broker.set_jammed(agent_id, True)
+                continue
             obs = self.model.build_observation(agent_id, self.broker)
             agent.set_observation(obs)
             self.broker.set_jammed(agent_id, obs.comms_jammed)
 
         # 1b. Refresh world-view memory and share new contacts (Phase 7 — all agents)
         await asyncio.gather(
-            *(a.share_new_contacts() for a in self._agents_in_id_order())
+            *(
+                self.agents[aid].share_new_contacts()
+                for aid in self._airborne_ids()
+            )
         )
         await asyncio.sleep(0)  # let run() loops drain freshly-broadcast DATALINK_CONTACTs
 
         # 1c. Self-heal any CONTRACTOR_PENDING bid that's timed out (Phase 9)
-        for agent in self._agents_in_id_order():
+        for aid in self._airborne_ids():
+            agent = self.agents[aid]
             agent.check_pending_bid_timeout()
             agent.check_contract_progress()
 
         # 1d. Bingo-fuel check — before negotiation so a jet that just decided
         # to RTB this tick doesn't also try to bid/manage this same tick.
         began_rtb_this_tick: set[str] = set()
-        for agent_id in sorted(self.agents):
+        for agent_id in self._airborne_ids():
             agent = self.agents[agent_id]
             jet = self.model.jets[agent_id]
             if agent.bingo_fuel_reached():
                 agent.begin_rtb()
                 jet.is_rtb = True
+                jet.rtb_reason = agent.rtb_reason
                 began_rtb_this_tick.add(agent_id)
             elif agent.winchester():
                 agent.begin_rtb("WINCHESTER")
                 jet.is_rtb = True
+                jet.rtb_reason = agent.rtb_reason
                 began_rtb_this_tick.add(agent_id)
             elif agent.cancel_winchester():
                 jet.is_rtb = False
@@ -146,14 +168,14 @@ class WraithNetBridge:
         # every remaining friendly recovers before SUCCESS (RETURN objective).
         # Phase 62 Part D: each jet decides that from what it knows instead.
         if config.RADIO_MISSION_BY_KNOWLEDGE:
-            for agent_id in sorted(self.agents):
+            for agent_id in self._airborne_ids():
                 agent = self.agents[agent_id]
                 if agent.mission_complete():
                     agent.begin_rtb("MISSION_COMPLETE")
                     self.model.jets[agent_id].is_rtb = True
                     began_rtb_this_tick.add(agent_id)
         elif self.model.required_destroy_objectives_complete():
-            for agent_id in sorted(self.agents):
+            for agent_id in self._airborne_ids():
                 if agent_id in began_rtb_this_tick:
                     continue
                 agent = self.agents[agent_id]
@@ -166,7 +188,9 @@ class WraithNetBridge:
 
         # 2. Negotiate (idle agents only), bounded by a count of scheduling
         # rounds, never by seconds: a slow machine must get the same tick.
-        idle_agents = [a for a in self._agents_in_id_order() if a.may_negotiate()]
+        idle_agents = [
+            self.agents[aid] for aid in self._airborne_ids() if self.agents[aid].may_negotiate()
+        ]
         if self.allocator is not None:
             if idle_agents:
                 allocate(self.allocator, self.model, self.broker, self.agents)
@@ -186,13 +210,23 @@ class WraithNetBridge:
         # 3. Collect intents (pull, synchronous) in stable agent-id order
         intents = {
             agent_id: self.agents[agent_id].decide_intent()
-            for agent_id in sorted(self.agents)
+            for agent_id in self._airborne_ids()
         }
 
         # 4. Physics tick — staged methods already run inside step()
         alive_before = set(self.model.jets)
+        grounded_before = {
+            aid for aid, jet in self.model.jets.items() if jet.on_ground
+        }
         self.model.step(intents)
         destroyed_this_tick = alive_before - set(self.model.jets)
+        for aid, jet in self.model.jets.items():
+            if aid not in self.agents:
+                continue
+            if jet.on_ground:
+                self.agents[aid].role = "TURNAROUND"
+            elif aid in grounded_before:
+                self.agents[aid].begin_sortie()
 
         # 4b. Cancel destroyed/landed runtimes and trigger Manager Fallback
         # (Phase 8). RTB-this-tick IDs reuse the same notify path (design §2.5)

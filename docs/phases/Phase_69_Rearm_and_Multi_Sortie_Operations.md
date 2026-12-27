@@ -1,5 +1,7 @@
 # Phase 69 — Rearm & Multi-Sortie Operations
 
+> **Status: DONE (2026-12-27).** Optional `base_supplies`, turnaround, reload from stock. Sweep in [report 40](../40_Rearm_and_Multi_Sortie_Report.md): CONTESTED 39 → 70, NIGHTMARE 21 → 58 with supplies on. Fuel capacities 180 / 540 / 720 so BINGO binds.
+
 > **LLM implementation prompt:** Assume Phases 0–68 are complete. Read `docs/33_Failure_Analysis_and_Phases_66_75_Roadmap.md` §3, `_try_recover_jet` and `_remove_jet` in `wraithnet/world.py`, and `winchester()` / `begin_rtb` in `wraithnet/agents.py` before coding. Everything here is opt-in per scenario. A scenario without base supplies must behave exactly as before.
 
 ## Goal

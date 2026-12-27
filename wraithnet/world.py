@@ -177,6 +177,7 @@ class JetOutcome:
     outcome: Literal["destroyed", "returned_to_base"]
     distance_traveled: float
     final_payload_remaining: dict[str, int]
+    sorties: int = 1
 
 
 class JetAgent(mesa.Agent):
@@ -272,6 +273,14 @@ class JetAgent(mesa.Agent):
         self.active_base_id: str = self.base_assignment.primary_base_id
         self.recovery_phase: RecoveryPhase | None = None
         self.recovery_abort: bool = False
+        # Phase 69: landed for turnaround. Airborne when False.
+        self.on_ground: bool = False
+        self.turnaround_remaining: int = 0
+        self.rtb_reason: str | None = None
+        self.sorties: int = 1
+        # Last sensed living targets, frozen at landing for the reload.
+        self.last_known_targets: dict[str, tuple[str, int, tuple[float, float]]] = {}
+        self.reload_targets: dict[str, tuple[str, int, tuple[float, float]]] = {}
 
     # --- PlatformIdentity adapter surface (FRIENDLY / AIR / AIRCRAFT) ---
     @property
@@ -451,6 +460,11 @@ class WraithNetModel(mesa.Model):
         self._pending_launch_intents: dict[str, ActionIntent] = {}
         self._spawn_scenario()
         self._initial_jet_ids: set[str] = set(self.jets.keys())
+        supplies = getattr(self._scenario, "base_supplies", None)
+        self._stock_initial: dict[str, int] = (
+            dict(supplies.weapons) if supplies is not None else {}
+        )
+        self.rtb_reasons: dict[str, str] = {}
         self.total_jammed_agent_ticks: int = 0
         self.datacollector = DataCollector(
             model_reporters={
@@ -741,7 +755,7 @@ class WraithNetModel(mesa.Model):
                 jet.flare_cooldown_remaining -= 1
         for agent_id, intent in intents.items():
             jet = self.jets.get(agent_id)
-            if jet is None:
+            if jet is None or jet.on_ground:
                 continue
             # NOTCH may override desired heading before rotation (docs/19 §13).
             if intent.maneuver_defense == "NOTCH" and intent.defensive_threat_id:
@@ -796,6 +810,8 @@ class WraithNetModel(mesa.Model):
         self._step_sam_moves()
 
         for jet in self.jets.values():
+            if jet.on_ground:
+                continue
             jet._pos_at_move_start = (float(jet.pos[0]), float(jet.pos[1]))
             jet._release_pose = (
                 float(jet.pos[0]),
@@ -818,7 +834,7 @@ class WraithNetModel(mesa.Model):
         moved: set[str] = set()
         for agent_id, intent in intents.items():
             jet = self.jets.get(agent_id)
-            if jet is None:
+            if jet is None or jet.on_ground:
                 continue
             destination = intent.target_position
             # Notch requires motion — force a step along notch heading when IDLE.
@@ -1183,18 +1199,23 @@ class WraithNetModel(mesa.Model):
         # Fuel burn — flat per tick, every live jet, regardless of movement
         # (design doc §5). SAM-killed jets were already reaped above.
         for jet in self.jets.values():
+            if jet.on_ground:
+                continue
             jet.fuel -= config.JET_FRAME_CATALOG[jet.frame_type].fuel_burn_per_tick
         # Landing must run BEFORE the fuel-exhaustion reap so a jet that
         # arrives home with exactly 0 fuel this tick is a safe landing, not a
         # dry-tank loss. Snapshot the dict because this mutates self.jets.
         for jet in list(self.jets.values()):
-            if not jet.is_rtb or jet.recovery_abort:
+            if jet.on_ground or not jet.is_rtb or jet.recovery_abort:
                 continue
             if self._try_recover_jet(jet):
                 continue
+        self._service_base()
         # Fuel exhaustion is an independent condition — do not zero hp.
         destroyed_ids = [
-            aid for aid, jet in self.jets.items() if jet.is_destroyed or jet.fuel <= 0
+            aid
+            for aid, jet in self.jets.items()
+            if not jet.on_ground and (jet.is_destroyed or jet.fuel <= 0)
         ]
         for aid in destroyed_ids:
             self._remove_jet(self.jets[aid], "destroyed")
@@ -1237,9 +1258,10 @@ class WraithNetModel(mesa.Model):
                 tick=self.tick,
                 destroyed_ids=destroyed_map,
                 returned_ids=set(self.jets_returned_to_base),
-                no_friendly_platforms=len(self.jets) == 0,
+                no_friendly_platforms=not self._friendly_can_progress()
+                and not any(not j.on_ground for j in self.jets.values()),
                 any_friendly_returned=bool(self.jets_returned_to_base),
-                friendly_can_progress=len(self.jets) > 0 and not self.mission_aborted,
+                friendly_can_progress=self._friendly_can_progress(),
             )
             if evaluation.result != "RUNNING":
                 self.running = False
@@ -1253,7 +1275,7 @@ class WraithNetModel(mesa.Model):
         if all(t.is_destroyed for t in self.targets.values()):
             self.running = False  # success — includes SAM_Site_1 now
             self.mission_solved = True
-        elif len(self.jets) == 0:
+        elif not self._friendly_can_progress():
             self.running = False
             self.mission_solved = False
             if self.jets_returned_to_base:
@@ -1297,6 +1319,31 @@ class WraithNetModel(mesa.Model):
                     return False
         return True
 
+    @property
+    def stock_used(self) -> dict[str, int]:
+        supplies = getattr(self._scenario, "base_supplies", None)
+        if supplies is None:
+            return {}
+        used = {}
+        for weapon, start in self._stock_initial.items():
+            delta = int(start) - int(supplies.weapons.get(weapon, 0))
+            if delta:
+                used[weapon] = delta
+        return used
+
+    def _friendly_can_progress(self) -> bool:
+        if self.mission_aborted:
+            return False
+        if not self.jets:
+            return False
+        if not self._rearm_enabled():
+            return True
+        if any(not jet.on_ground for jet in self.jets.values()):
+            return True
+        if any(jet.on_ground and jet.turnaround_remaining > 0 for jet in self.jets.values()):
+            return True
+        return self._stock_can_hurt_remaining()
+
     def all_jet_ids(self) -> set[str]:
         """Every jet that ever existed this run, alive or not. Must always equal
         self._initial_jet_ids -- if it doesn't, a jet was removed from self.jets
@@ -1336,9 +1383,12 @@ class WraithNetModel(mesa.Model):
             outcome=outcome,
             distance_traveled=jet.distance_traveled,
             final_payload_remaining=dict(jet.payload),
+            sorties=int(getattr(jet, "sorties", 1)),
         )
         if outcome == "returned_to_base":
             self.jets_returned_to_base.add(jet.agent_id)
+        if jet.rtb_reason:
+            self.rtb_reasons[jet.agent_id] = jet.rtb_reason
         self.space.remove_agent(jet)
         jet.remove()
         del self.jets[jet.agent_id]
@@ -1732,6 +1782,8 @@ class WraithNetModel(mesa.Model):
             candidates: list[tuple[float, str]] = []
             for jet_id in sorted(self.jets.keys()):
                 jet = self.jets[jet_id]
+                if jet.on_ground:
+                    continue
                 dist = math.dist(jet.pos, sam.position)
                 if dist > config.SAM_ENGAGEMENT_RANGE:
                     continue
@@ -2130,7 +2182,7 @@ class WraithNetModel(mesa.Model):
         out: list[tuple[str, tuple[float, float], float, bool]] = []
         for jid in sorted(self.jets.keys()):
             jet = self.jets[jid]
-            if jet.faction == corvette.faction:
+            if jet.on_ground or jet.faction == corvette.faction:
                 continue
             has_los = self.has_combat_los(
                 corvette.position,
@@ -2336,7 +2388,7 @@ class WraithNetModel(mesa.Model):
         out: list[tuple[str, tuple[float, float], float, bool]] = []
         for jid in sorted(self.jets.keys()):
             jet = self.jets[jid]
-            if not are_hostile(site.faction, jet.faction):
+            if jet.on_ground or not are_hostile(site.faction, jet.faction):
                 continue
             has_los = self.has_combat_los(
                 site.position, site.sight_height, jet.pos, jet.altitude
@@ -2580,7 +2632,7 @@ class WraithNetModel(mesa.Model):
         if not self._is_carrier_base(base_id):
             if math.dist(jet.pos, self.base_position(base_id)) <= config.RTB_LANDING_RADIUS:
                 jet.recovery_phase = "RECOVERED"
-                self._remove_jet(jet, "returned_to_base")
+                self._land_jet(jet)
                 return True
             return False
 
@@ -2615,8 +2667,153 @@ class WraithNetModel(mesa.Model):
                 "carrier_position": tuple(carrier.position),
             }
         )
-        self._remove_jet(jet, "returned_to_base")
+        self._land_jet(jet)
         return True
+
+    def _rearm_enabled(self) -> bool:
+        return getattr(self._scenario, "base_supplies", None) is not None
+
+    def _land_jet(self, jet: JetAgent) -> None:
+        """Leave play, or sit in turnaround when the scenario has base supplies."""
+        if self._rearm_enabled() and not self.required_destroy_objectives_complete():
+            self._begin_turnaround(jet)
+            return
+        self._remove_jet(jet, "returned_to_base")
+
+    def _begin_turnaround(self, jet: JetAgent) -> None:
+        jet.on_ground = True
+        jet.is_rtb = False
+        if jet.rtb_reason:
+            self.rtb_reasons[jet.agent_id] = jet.rtb_reason
+        jet.recovery_phase = None
+        jet.turnaround_remaining = 0
+        jet.reload_targets = dict(jet.last_known_targets)
+        base_id = self._ensure_active_base(jet) or jet.active_base_id
+        if base_id is not None:
+            self.space.move_agent(jet, self.base_position(base_id))
+        self._assign_service_slots()
+
+    def _assign_service_slots(self) -> None:
+        supplies = self._scenario.base_supplies
+        if supplies is None:
+            return
+        servicing = sum(
+            1
+            for jet in self.jets.values()
+            if jet.on_ground and jet.turnaround_remaining > 0
+        )
+        waiting = sorted(
+            (
+                jet
+                for jet in self.jets.values()
+                if jet.on_ground and jet.turnaround_remaining <= 0
+            ),
+            key=lambda j: j.agent_id,
+        )
+        for jet in waiting:
+            if servicing >= supplies.service_slots:
+                break
+            jet.turnaround_remaining = supplies.turnaround_ticks
+            servicing += 1
+
+    def _stock_can_hurt_remaining(self) -> bool:
+        supplies = self._scenario.base_supplies
+        if supplies is None:
+            return False
+        from wraithnet.scenario_feasibility import weapon_eligible_damage
+        from wraithnet.scenario_generator import _weapon_releasable_at
+
+        living = [t for t in self.targets.values() if not t.is_destroyed]
+        for weapon, count in supplies.weapons.items():
+            if count <= 0:
+                continue
+            for target in living:
+                if weapon_eligible_damage(weapon, target.target_type) <= 0:
+                    continue
+                if _weapon_releasable_at(
+                    weapon,
+                    "STRIKE_FIGHTER",
+                    target.position,
+                    self.terrain,
+                    self._obstacle_rows,
+                ):
+                    return True
+        return False
+
+    def _service_base(self) -> None:
+        if not self._rearm_enabled():
+            return
+        if self.required_destroy_objectives_complete():
+            for jet in list(self.jets.values()):
+                if jet.on_ground:
+                    jet.on_ground = False
+                    self._remove_jet(jet, "returned_to_base")
+            return
+        ready: list[JetAgent] = []
+        for jet in self.jets.values():
+            if not jet.on_ground or jet.turnaround_remaining <= 0:
+                continue
+            jet.turnaround_remaining -= 1
+            if jet.turnaround_remaining <= 0:
+                ready.append(jet)
+        airborne_payloads = [
+            dict(j.payload) for j in self.jets.values() if not j.on_ground
+        ]
+        from wraithnet.scenario_generator import pack_reload
+
+        stock = self._scenario.base_supplies.weapons
+        for jet in sorted(ready, key=lambda j: j.agent_id):
+            known_src = jet.reload_targets or jet.last_known_targets
+            known = [
+                (tid, info[0], info[1], info[2] if len(info) > 2 else None)
+                for tid, info in known_src.items()
+                if info[1] > 0
+            ]
+            if not known:
+                known = [
+                    (tid, t.target_type, t.hp_remaining, t.position)
+                    for tid, t in self.targets.items()
+                    if not t.is_destroyed
+                ]
+            payload = pack_reload(
+                jet.frame_type, known, stock, airborne_payloads, self.terrain
+            )
+            if not any(v > 0 for v in payload.values()):
+                payload = pack_reload(
+                    jet.frame_type,
+                    [
+                        (tid, t.target_type, t.hp_remaining, t.position)
+                        for tid, t in self.targets.items()
+                        if not t.is_destroyed
+                    ],
+                    stock,
+                    airborne_payloads,
+                    self.terrain,
+                )
+            if not any(v > 0 for v in payload.values()) and not self._stock_can_hurt_remaining():
+                jet.on_ground = False
+                self._remove_jet(jet, "returned_to_base")
+                continue
+            jet.payload = payload
+            airborne_payloads.append(dict(payload))
+            frame = config.JET_FRAME_CATALOG[jet.frame_type]
+            jet.fuel = frame.fuel_capacity
+            jet.hp = frame.hp
+            jet.on_ground = False
+            jet.turnaround_remaining = 0
+            jet.sorties += 1
+            jet.rtb_reason = None
+            jet.altitude = frame.cruise_altitude
+        self._assign_service_slots()
+        if (
+            not any(not j.on_ground for j in self.jets.values())
+            and not any(j.on_ground and j.turnaround_remaining > 0 for j in self.jets.values())
+            and not self._stock_can_hurt_remaining()
+        ):
+            for jet in list(self.jets.values()):
+                if jet.on_ground:
+                    jet.on_ground = False
+                    self._remove_jet(jet, "returned_to_base")
 
     def _apply_heading_rotation(self, jet: JetAgent) -> None:
         if jet.desired_heading is None:
@@ -3184,6 +3381,11 @@ class WraithNetModel(mesa.Model):
         # agent's world_view (Phase 7), not here.
         known_targets = self.target_infos(jet, broker)
         self.identified_target_ids.update(t.target_id for t in known_targets)
+        jet.last_known_targets = {
+            t.target_id: (t.target_type, t.hp_remaining, t.position)
+            for t in known_targets
+            if t.hp_remaining > 0
+        }
         observed_gun_threats = self._observed_aaa_threats_for(jet)
         inbound = self._inbound_threats_for(jet)
         base_id = jet.active_base_id

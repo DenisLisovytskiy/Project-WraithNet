@@ -187,6 +187,16 @@ class JammerSpec(BaseModel):
     position: tuple[float, float]
 
 
+class BaseSupplies(BaseModel):
+    """Optional base stock. Absent means a landing jet leaves play as before."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    weapons: dict[WeaponType, int] = Field(default_factory=dict)
+    turnaround_ticks: int = Field(default=20, ge=1)
+    service_slots: int = Field(default=1, ge=1)
+
+
 class ScenarioConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -211,6 +221,8 @@ class ScenarioConfig(BaseModel):
     generation: GenerationMetadata | None = None
     # Clearance, radar clutter floor and gun-ceiling margin for this mission.
     altitude_rules: AltitudeRules = Field(default_factory=AltitudeRules)
+    # Phase 69: omit for today's land-and-remove behaviour.
+    base_supplies: BaseSupplies | None = None
     reactive_sam: ReactiveSam = Field(default_factory=ReactiveSam)
 
     @model_validator(mode="after")

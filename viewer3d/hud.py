@@ -88,6 +88,7 @@ ROLE_RING_COLOR = {
     "CONTRACTOR": (90 / 255, 220 / 255, 90 / 255, 1.0),
     "CONTRACTOR_PENDING": (230 / 255, 140 / 255, 40 / 255, 1.0),
     "RTB": (80 / 255, 160 / 255, 255 / 255, 1.0),
+    "TURNAROUND": (180 / 255, 180 / 255, 80 / 255, 1.0),
 }
 
 JET_PALETTE = [(80 / 255, 200 / 255, 255 / 255, 1.0), (255 / 255, 160 / 255, 60 / 255, 1.0), (170 / 255, 255 / 255, 120 / 255, 1.0)]
@@ -125,7 +126,7 @@ _MODE_TONE = {
 }
 
 _TARGET_ORDER = ("HARDENED_BUNKER", "MOBILE_RADAR", "SAM_SITE")
-_ROLE_ORDER = ("MANAGER", "CONTRACTOR", "CONTRACTOR_PENDING", "IDLE", "RTB")
+_ROLE_ORDER = ("MANAGER", "CONTRACTOR", "CONTRACTOR_PENDING", "IDLE", "RTB", "TURNAROUND")
 
 _MAX_MINIMAP_DOTS = 48
 #: Per-jet element rows kept in the pool; the last one degrades to "+ N MORE".
@@ -868,9 +869,11 @@ class Hud:
             row = self._jet_rows[index]
             row.set_key(frame.agent_id)
             row.key["text_fg"] = JET_PALETTE[index % len(JET_PALETTE)]
+            turn = getattr(frame, "turnaround_remaining", None)
+            turn_txt = f" TA {turn}" if turn is not None else ""
             row.set_value(
                 f"HP {frame.hp:>2.0f}/{hp_max:<2.0f} FUEL {frame.fuel:>4.0f}/{cap:<4.0f}"
-                f"{_alt_text(frame)}{_behaviour_text(frame)}",
+                f"{_alt_text(frame)}{_behaviour_text(frame)}{turn_txt}",
                 fg=_hp_tone(float(frame.hp), hp_max),
             )
             row.show()
@@ -1034,6 +1037,11 @@ class Hud:
             _kv_line("Returned to base", f"{getattr(summary, 'jets_returned_to_base', 0)}", 20),
             _kv_line("Still flying", f"{getattr(summary, 'jets_still_flying', 0)}", 20),
             _kv_line("Missiles fired", f"{summary.total_missiles_fired}", 20),
+            *(
+                [_kv_line("Stock used", str(getattr(summary, "stock_used", {}) or "none"), 20)]
+                if getattr(summary, "stock_used", None)
+                else []
+            ),
             *_wrap(weapon_bits, width=28, indent="  "),
         ]
         body = "\n".join(rows)

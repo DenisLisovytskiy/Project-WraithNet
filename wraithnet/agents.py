@@ -847,7 +847,24 @@ class JetAgentRuntime:
 
     def may_negotiate(self) -> bool:
         """Whether the bridge should run this jet's scan this tick."""
+        if self.role == "TURNAROUND":
+            return False
         return self.role == "IDLE" or (self.role == "CONTRACTOR" and self._may_manage())
+
+    def begin_sortie(self) -> None:
+        """Reset after turnaround. A new payload can change what is deliverable."""
+        self.role = "IDLE"
+        self.rtb_reason = None
+        self.committed_target_id = None
+        self.committed_weapon_type = None
+        self.committed_payload = 0
+        self.committed_manager_id = None
+        self.committed_contract_id = None
+        self.pending_bid_since_tick = None
+        self._undeliverable.clear()
+        self._queue_bid_since = None
+        self.managed_target_id = None
+        self.open_contract_id = None
 
     def _can_take_task_now(self) -> bool:
         """Whether an award this jet wins as manager can be flown by it."""
@@ -2240,10 +2257,19 @@ class JetAgentRuntime:
         if obs.fuel <= straight * per_unit:
             return True
         # Plan the way home only when a detour could matter (see tour_fuel_ok).
-        return (
+        home_only = (
             obs.fuel <= straight * per_unit * config.ROUTE_DETOUR_BOUND
             and obs.fuel <= self._distance_home(obs) * per_unit
         )
+        if not home_only and obs.fuel > straight * per_unit:
+            return False
+        # Phase 69 Part C: stay if one more known target still fits with the trip home.
+        for target in self.effective_known_targets():
+            if target.hp_remaining <= 0 or not self._can_deliver(obs, target):
+                continue
+            if tour_fuel_ok(obs, [tuple(target.position)], self._planner(obs)):
+                return False
+        return True
 
     def _select_defensive_threat(
         self, obs: Observation

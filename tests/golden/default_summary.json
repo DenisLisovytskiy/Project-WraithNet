@@ -12,6 +12,7 @@
   "awards_by_flare_readiness": {
     "high": 5
   },
+  "bingo_returns": 0,
   "carrier_count": 0,
   "carrier_recoveries": 0,
   "ciws_attempts": 0,
@@ -80,6 +81,12 @@
   "radio_events": {},
   "reservation_overkill_milli": 0,
   "solved": true,
+  "sorties_per_jet": {
+    "Jet_1": 1,
+    "Jet_2": 1,
+    "Jet_3": 1
+  },
+  "stock_used": {},
   "swarm_wiped_out": false,
   "tank_ammo_remaining": 0,
   "tank_distance_traveled": 0,
